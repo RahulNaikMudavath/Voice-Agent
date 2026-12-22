@@ -33,6 +33,8 @@ interface VoiceStageProps {
   micNotice: string | null;
   interimTranscript: string;
   speakingMessageId: string | null;
+  highlightedBookingId: string | null;
+  highlightTick: number;
   isKaiCadenceActive: boolean;
   waveformBarsRef: React.MutableRefObject<Array<HTMLSpanElement | null>>;
   isLiveMicActive: boolean;
@@ -85,6 +87,8 @@ export function VoiceStage({
   micNotice,
   interimTranscript,
   speakingMessageId,
+  highlightedBookingId,
+  highlightTick,
   isKaiCadenceActive,
   waveformBarsRef,
   isLiveMicActive,
@@ -379,7 +383,13 @@ export function VoiceStage({
                 )}
                 {isKai && msg.booking && (
                   <BookingConfirmationCard
+                    key={
+                      highlightedBookingId === msg.booking.id
+                        ? `${msg.booking.id}-${highlightTick}`
+                        : msg.booking.id
+                    }
                     booking={msg.booking}
+                    isHighlighted={highlightedBookingId === msg.booking.id}
                     onUpdate={(updates) => onUpdateBooking(msg.id, updates)}
                     onToggleCancel={() => onToggleCancelBooking(msg.id)}
                   />

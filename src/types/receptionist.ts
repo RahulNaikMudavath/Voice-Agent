@@ -12,7 +12,18 @@ export interface BookingCardData {
   location: string;
   time: string;
   note?: string;
+  price?: number;
   status: BookingStatus;
+  isUpdated?: boolean;
+}
+
+export interface BookingMutation {
+  operation: 'update' | 'cancel' | 'restore';
+  targetId?: string;
+  title?: string;
+  time?: string;
+  note?: string;
+  price?: number;
 }
 
 export interface ChatMessage {
@@ -30,6 +41,7 @@ export interface QuickPrompt {
   label: string;
   reply: string;
   action: string;
+  scenarioStatus?: string;
   booking?: Omit<BookingCardData, 'id' | 'status'>;
 }
 

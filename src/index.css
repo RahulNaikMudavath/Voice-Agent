@@ -256,6 +256,21 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-light-primary) 12%, transparent);
 }
 
+@keyframes pmsFlash {
+  0% {
+    background-color: color-mix(in srgb, var(--color-success) 14%, var(--color-light-surface-container-lowest));
+    border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-light-outline-variant));
+  }
+  100% {
+    background-color: var(--color-light-surface-container-lowest);
+    border-color: var(--color-light-outline-variant);
+  }
+}
+
+.pms-flash {
+  animation: pmsFlash 1.1s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .is-speaking .voice-bar,
   .is-thinking .voice-bar {
@@ -269,7 +284,8 @@
     opacity: 0.5;
     transform: scale(1.06);
   }
-  .message-enter {
+  .message-enter,
+  .pms-flash {
     animation: none;
     opacity: 1;
     transform: none;
