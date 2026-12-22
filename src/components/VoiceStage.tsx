@@ -23,6 +23,8 @@ export interface MicNotice {
 
 interface VoiceStageProps {
   scenarioBadge: string;
+  inputPlaceholder: string;
+  isRtl?: boolean;
   messages: ChatMessage[];
   prompts: QuickPrompt[];
   isCallActive: boolean;
@@ -79,6 +81,8 @@ const BAR_HEIGHT_CLASSES = [
 
 export function VoiceStage({
   scenarioBadge,
+  inputPlaceholder,
+  isRtl = false,
   messages,
   prompts,
   isCallActive,
@@ -371,6 +375,7 @@ export function VoiceStage({
                   )}
                 </div>
                 <div
+                  dir={isRtl ? 'rtl' : 'auto'}
                   className={
                     msg.isError
                       ? 'rounded-lg bg-light-error-container border border-light-error/30 px-gutter-md py-3 text-light-on-error-container font-body text-body-md text-pretty'
@@ -574,10 +579,11 @@ export function VoiceStage({
             <input
               id="custom-utterance-input"
               type="text"
+              dir={isRtl ? 'rtl' : 'auto'}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               disabled={isThinking}
-              placeholder="Ask Kai anything—e.g. What time is breakfast or can I book a massage?"
+              placeholder={inputPlaceholder}
               className="flex-1 min-w-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 disabled:opacity-60"
             />
             <button

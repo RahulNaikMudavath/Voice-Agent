@@ -3,11 +3,16 @@ import { FrontDeskPanel, type SyncedBookingEntry } from './components/FrontDeskP
 import { Header } from './components/Header';
 import { ScenarioDock } from './components/ScenarioDock';
 import { VoiceStage, type MicNotice, type StageState } from './components/VoiceStage';
+import {
+  findBestVoiceForLanguage,
+  getLanguageOption,
+} from './data/languages';
 import { SCENARIOS } from './data/scenarios';
 import type {
   BookingCardData,
   BookingMutation,
   ChatMessage,
+  LanguageCode,
   QuickPrompt,
   RoleView,
   Scenario,
@@ -125,6 +130,7 @@ function formatTime(secs: number): string {
 export default function App() {
   const [currentScenario, setCurrentScenario] = useState<Scenario>(SCENARIOS[0]);
   const [role, setRole] = useState<RoleView>('guest');
+  const [languageCode, setLanguageCode] = useState<LanguageCode>('en-US');
   const [isAudioEnabled, setIsAudioEnabled] = useState(true);
   const [isAmbienceEnabled, setIsAmbienceEnabled] = useState(false);
   const [isHandsFree, setIsHandsFree] = useState(true);
@@ -175,6 +181,7 @@ export default function App() {
   const vadSpeechDetectedRef = useRef(false);
   const vadSilenceStartRef = useRef<number | null>(null);
   const isCallActiveRef = useRef(false);
+  const languageCodeRef = useRef<LanguageCode>('en-US');
   const isAudioEnabledRef = useRef(true);
   const isHandsFreeRef = useRef(true);
   const isMutedRef = useRef(false);
@@ -209,6 +216,26 @@ export default function App() {
   useEffect(() => {
     isCallActiveRef.current = isCallActive;
   }, [isCallActive]);
+
+  useEffect(() => {
+    languageCodeRef.current = languageCode;
+  }, [languageCode]);
+
+  // Pre-warm speechSynthesis voices list (loads asynchronously on Chrome/Edge)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.getVoices();
+    const handleVoicesChanged = () => {
+      window.speechSynthesis.getVoices();
+    };
+    window.speechSynthesis.addEventListener?.('voiceschanged', handleVoicesChanged);
+    return () => {
+      window.speechSynthesis.removeEventListener?.(
+        'voiceschanged',
+        handleVoicesChanged
+      );
+    };
+  }, []);
 
   useEffect(() => {
     isAudioEnabledRef.current = isAudioEnabled;
@@ -554,8 +581,8 @@ export default function App() {
         return;
       }
       hasSentSilenceNudgeRef.current = true;
-      const nudgeText =
-        'Take your time—I’m still on the line whenever you’d like to check anything for your stay.';
+      const lang = getLanguageOption(languageCodeRef.current);
+      const nudgeText = lang.silenceNudge;
       const nudgeMsg = appendMessage('kai', nudgeText);
       speakTextRef.current?.(nudgeText, nudgeMsg.id, false);
     }, 12000);
@@ -630,18 +657,15 @@ export default function App() {
       }
 
       try {
+        const activeLang = getLanguageOption(languageCodeRef.current);
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = activeLang.speechLang;
         utterance.rate = 0.98;
         utterance.pitch = 1.0;
 
         const voices = window.speechSynthesis.getVoices();
-        const preferredVoice =
-          voices.find(
-            (v) =>
-              v.lang.startsWith('en') &&
-              /samantha|daniel|karen|moira|aria|google us english|natural/i.test(v.name)
-          ) || voices.find((v) => v.lang.startsWith('en'));
+        const preferredVoice = findBestVoiceForLanguage(voices, activeLang);
         if (preferredVoice) {
           utterance.voice = preferredVoice;
         }
@@ -699,11 +723,16 @@ export default function App() {
 
       if (speakGreeting) {
         const target = scenarioOverride ?? currentScenario;
+        const activeLang = getLanguageOption(languageCodeRef.current);
+        const greetingText =
+          activeLang.code === 'en-US'
+            ? target.initialMessages[0].text
+            : activeLang.greeting;
         // Let the gentle welcome chime breathe before Kai greets the guest
         greetingTimerRef.current = window.setTimeout(() => {
           greetingTimerRef.current = null;
           if (isCallActiveRef.current) {
-            speakText(target.initialMessages[0].text, target.initialMessages[0].id);
+            speakText(greetingText, target.initialMessages[0].id);
           }
         }, 280);
       }
@@ -948,6 +977,10 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message: guestText,
+            language: {
+              code: getLanguageOption(languageCodeRef.current).code,
+              label: getLanguageOption(languageCodeRef.current).label,
+            },
             scenario: {
               title: currentScenario.title,
               guestName: currentScenario.guestName,
@@ -1084,6 +1117,10 @@ export default function App() {
           body: JSON.stringify({
             audioBase64,
             mimeType: audioBlob.type || 'audio/webm',
+            language: {
+              code: getLanguageOption(languageCodeRef.current).code,
+              label: getLanguageOption(languageCodeRef.current).label,
+            },
             scenario: {
               title: currentScenario.title,
               guestName: currentScenario.guestName,
@@ -1369,7 +1406,7 @@ export default function App() {
       try {
         setIsRecorderMode(false);
         const recognition = new RecognitionCtor();
-        recognition.lang = 'en-US';
+        recognition.lang = getLanguageOption(languageCodeRef.current).speechLang;
         recognition.interimResults = true;
         recognition.maxAlternatives = 1;
 
@@ -1530,6 +1567,47 @@ export default function App() {
     }
   }, [endCall, isCallActive, startCall]);
 
+  const handleLanguageChange = useCallback(
+    (nextCode: LanguageCode) => {
+      const nextLang = getLanguageOption(nextCode);
+      languageCodeRef.current = nextCode;
+      setLanguageCode(nextCode);
+      setMicNotice(null);
+
+      // Update the initial greeting bubble smoothly if conversation hasn't started yet
+      setMessages((prev) => {
+        if (prev.length === 1 && prev[0].sender === 'kai') {
+          const text =
+            nextCode === 'en-US'
+              ? currentScenario.initialMessages[0].text
+              : nextLang.greeting;
+          return [{ ...prev[0], text }];
+        }
+        return prev;
+      });
+
+      const wasListening = isListeningRef.current;
+      stopListening();
+      stopSpeech();
+
+      if (isCallActiveRef.current) {
+        const greetMsgText =
+          nextCode === 'en-US'
+            ? currentScenario.initialMessages[0].text
+            : nextLang.greeting;
+        if (messages.length > 1) {
+          const added = appendMessage('kai', greetMsgText);
+          speakText(greetMsgText, added.id);
+        } else {
+          speakText(greetMsgText, messages[0]?.id);
+        }
+      } else if (wasListening) {
+        startListeningSession(false);
+      }
+    },
+    [appendMessage, currentScenario, messages, speakText, startListeningSession, stopListening, stopSpeech]
+  );
+
   const handleToggleAudio = useCallback(() => {
     setIsAudioEnabled((prev) => {
       const next = !prev;
@@ -1641,7 +1719,12 @@ export default function App() {
       setLatencyLabel('Ready · Live');
       if (isCallActiveRef.current) {
         manualStopRef.current = false;
-        speakText(sc.initialMessages[0].text, sc.initialMessages[0].id);
+        const activeLang = getLanguageOption(languageCodeRef.current);
+        const greetingText =
+          activeLang.code === 'en-US'
+            ? sc.initialMessages[0].text
+            : activeLang.greeting;
+        speakText(greetingText, sc.initialMessages[0].id);
       }
     },
     [clearTurnTimers, speakText, stopListening, stopSpeech]
@@ -1730,11 +1813,15 @@ export default function App() {
         ? 'speaking'
         : 'idle';
 
+  const activeLanguage = getLanguageOption(languageCode);
+
   return (
     <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface font-body">
       <Header
         role={role}
         onRoleChange={setRole}
+        languageCode={languageCode}
+        onLanguageChange={handleLanguageChange}
         isAudioEnabled={isAudioEnabled}
         onToggleAudio={handleToggleAudio}
       />
@@ -1748,6 +1835,8 @@ export default function App() {
         >
           <VoiceStage
             scenarioBadge={currentScenario.badgeLabel}
+            inputPlaceholder={activeLanguage.placeholder}
+            isRtl={activeLanguage.rtl}
             messages={messages}
             prompts={currentScenario.prompts}
             isCallActive={isCallActive}
