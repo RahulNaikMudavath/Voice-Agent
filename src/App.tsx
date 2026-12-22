@@ -2,9 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FrontDeskPanel } from './components/FrontDeskPanel';
 import { Header } from './components/Header';
 import { ScenarioDock } from './components/ScenarioDock';
-import { VoiceStage } from './components/VoiceStage';
+import { VoiceStage, type StageState } from './components/VoiceStage';
 import { SCENARIOS } from './data/scenarios';
 import type { ChatMessage, QuickPrompt, RoleView, Scenario } from './types/receptionist';
+import {
+  playActionConfirmChime,
+  playHangupTone,
+  playWelcomeChime,
+  startOceanAmbience,
+  stopOceanAmbience,
+} from './utils/soundDesign';
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -52,10 +59,12 @@ export default function App() {
   const [currentScenario, setCurrentScenario] = useState<Scenario>(SCENARIOS[0]);
   const [role, setRole] = useState<RoleView>('guest');
   const [isAudioEnabled, setIsAudioEnabled] = useState(true);
+  const [isAmbienceEnabled, setIsAmbienceEnabled] = useState(false);
   const [isCallActive, setIsCallActive] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isLiveMicActive, setIsLiveMicActive] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>(
@@ -73,6 +82,12 @@ export default function App() {
   const isAudioEnabledRef = useRef(true);
   const msgCounterRef = useRef(1);
 
+  // Live microphone analyser refs (60fps bar scaling without React re-renders)
+  const waveformBarsRef = useRef<Array<HTMLSpanElement | null>>([]);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micAudioCtxRef = useRef<AudioContext | null>(null);
+  const micRafRef = useRef<number | null>(null);
+
   const speechSupported = Boolean(getSpeechRecognitionCtor());
 
   useEffect(() => {
@@ -86,6 +101,96 @@ export default function App() {
   useEffect(() => {
     isAudioEnabledRef.current = isAudioEnabled;
   }, [isAudioEnabled]);
+
+  // Keep shoreline ocean ambience synchronized with call state & audio mute toggles
+  useEffect(() => {
+    if (isCallActive && isAudioEnabled && isAmbienceEnabled) {
+      startOceanAmbience();
+    } else {
+      stopOceanAmbience();
+    }
+  }, [isCallActive, isAudioEnabled, isAmbienceEnabled]);
+
+  const stopMicMeter = useCallback(() => {
+    if (micRafRef.current !== null) {
+      window.cancelAnimationFrame(micRafRef.current);
+      micRafRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    if (micAudioCtxRef.current) {
+      micAudioCtxRef.current.close().catch(() => {
+        // Ignore close errors
+      });
+      micAudioCtxRef.current = null;
+    }
+    waveformBarsRef.current.forEach((bar) => {
+      if (bar) {
+        bar.style.transform = '';
+        bar.style.opacity = '';
+      }
+    });
+    setIsLiveMicActive(false);
+  }, []);
+
+  const startMicMeter = useCallback(async () => {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return;
+    }
+
+    stopMicMeter();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!Ctor) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      const ctx = new Ctor();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+
+      micStreamRef.current = stream;
+      micAudioCtxRef.current = ctx;
+      setIsLiveMicActive(true);
+
+      const bins = new Uint8Array(analyser.frequencyBinCount);
+      const bandIndices = [1, 2, 3, 4, 6, 8, 10];
+
+      const tick = () => {
+        analyser.getByteFrequencyData(bins);
+        for (let i = 0; i < 7; i++) {
+          const bar = waveformBarsRef.current[i];
+          if (!bar) continue;
+          const raw = bins[bandIndices[i]] ?? 0;
+          const normalized = Math.min(1, raw / 190);
+          const scale = 0.24 + normalized * 0.92;
+          const opacity = 0.55 + normalized * 0.45;
+          bar.style.transform = `scaleY(${scale.toFixed(3)})`;
+          bar.style.opacity = opacity.toFixed(2);
+        }
+        micRafRef.current = window.requestAnimationFrame(tick);
+      };
+
+      micRafRef.current = window.requestAnimationFrame(tick);
+    } catch {
+      // Gracefully fall back to CSS animation if mic stream is unavailable
+      stopMicMeter();
+    }
+  }, [stopMicMeter]);
 
   const stopSpeech = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -111,8 +216,9 @@ export default function App() {
       }
       recognitionRef.current = null;
     }
+    stopMicMeter();
     setIsListening(false);
-  }, []);
+  }, [stopMicMeter]);
 
   const speakText = useCallback((text: string) => {
     if (pulseTimeoutRef.current !== null) {
@@ -175,9 +281,14 @@ export default function App() {
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
       }
+      const wasActive = isCallActiveRef.current;
       setIsCallActive(true);
       setCallSeconds(2);
       callSecondsRef.current = 2;
+
+      if (!wasActive && isAudioEnabledRef.current) {
+        playWelcomeChime();
+      }
 
       timerRef.current = window.setInterval(() => {
         setCallSeconds((prev) => prev + 1);
@@ -185,13 +296,19 @@ export default function App() {
 
       if (speakGreeting) {
         const target = scenarioOverride ?? currentScenario;
-        speakText(target.initialMessages[0].text);
+        // Let the gentle welcome chime breathe before Kai greets the guest
+        window.setTimeout(() => {
+          if (isCallActiveRef.current) {
+            speakText(target.initialMessages[0].text);
+          }
+        }, 280);
       }
     },
     [currentScenario, speakText]
   );
 
   const endCall = useCallback(() => {
+    const wasActive = isCallActiveRef.current;
     setIsCallActive(false);
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
@@ -201,6 +318,10 @@ export default function App() {
     callSecondsRef.current = 0;
     stopListening();
     stopSpeech();
+    stopOceanAmbience();
+    if (wasActive && isAudioEnabledRef.current) {
+      playHangupTone();
+    }
     setMicNotice(null);
   }, [stopListening, stopSpeech]);
 
@@ -210,6 +331,7 @@ export default function App() {
       if (pulseTimeoutRef.current !== null) window.clearTimeout(pulseTimeoutRef.current);
       stopListening();
       stopSpeech();
+      stopOceanAmbience();
     };
   }, [stopListening, stopSpeech]);
 
@@ -232,7 +354,13 @@ export default function App() {
   const addFolioAction = useCallback((actionText: string) => {
     const clean = actionText.trim();
     if (!clean) return;
-    setFolioActions((prev) => (prev.includes(clean) ? prev : [clean, ...prev]));
+    setFolioActions((prev) => {
+      if (prev.includes(clean)) return prev;
+      if (isAudioEnabledRef.current) {
+        playActionConfirmChime();
+      }
+      return [clean, ...prev];
+    });
   }, []);
 
   const handleSelectPrompt = useCallback(
@@ -339,10 +467,23 @@ export default function App() {
       const next = !prev;
       if (!next) {
         stopSpeech();
+        stopOceanAmbience();
       }
       return next;
     });
   }, [stopSpeech]);
+
+  const handleToggleAmbience = useCallback(() => {
+    setIsAmbienceEnabled((prev) => {
+      const next = !prev;
+      if (next && isCallActiveRef.current && isAudioEnabledRef.current) {
+        startOceanAmbience();
+      } else if (!next) {
+        stopOceanAmbience();
+      }
+      return next;
+    });
+  }, []);
 
   const handleToggleMic = useCallback(() => {
     const RecognitionCtor = getSpeechRecognitionCtor();
@@ -372,6 +513,7 @@ export default function App() {
 
       recognition.onstart = () => {
         setIsListening(true);
+        void startMicMeter();
         if (!isCallActiveRef.current) {
           startCall(false);
         }
@@ -379,12 +521,14 @@ export default function App() {
 
       recognition.onresult = (event) => {
         const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+        stopMicMeter();
         if (transcript) {
           void handleSendCustomMessage(transcript);
         }
       };
 
       recognition.onerror = (ev) => {
+        stopMicMeter();
         setIsListening(false);
         recognitionRef.current = null;
         if (ev?.error === 'not-allowed') {
@@ -398,6 +542,7 @@ export default function App() {
       };
 
       recognition.onend = () => {
+        stopMicMeter();
         setIsListening(false);
         recognitionRef.current = null;
       };
@@ -405,10 +550,19 @@ export default function App() {
       recognitionRef.current = recognition;
       recognition.start();
     } catch {
+      stopMicMeter();
       setIsListening(false);
       setMicNotice('Unable to start microphone. Please type your request below.');
     }
-  }, [handleSendCustomMessage, isListening, startCall, stopListening, stopSpeech]);
+  }, [
+    handleSendCustomMessage,
+    isListening,
+    startCall,
+    startMicMeter,
+    stopListening,
+    stopMicMeter,
+    stopSpeech,
+  ]);
 
   const handleSelectScenario = useCallback(
     (sc: Scenario) => {
@@ -433,6 +587,14 @@ export default function App() {
     setLatencyLabel('290ms · 99%');
   }, [currentScenario, endCall]);
 
+  const stageState: StageState = isListening
+    ? 'listening'
+    : isThinking
+      ? 'thinking'
+      : isSpeaking
+        ? 'speaking'
+        : 'idle';
+
   return (
     <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface font-body">
       <Header
@@ -454,15 +616,20 @@ export default function App() {
             messages={messages}
             prompts={currentScenario.prompts}
             isCallActive={isCallActive}
-            isSpeaking={isSpeaking}
+            stageState={stageState}
             isMuted={isMuted}
             isListening={isListening}
             isThinking={isThinking}
+            isAmbienceEnabled={isAmbienceEnabled}
+            isAudioEnabled={isAudioEnabled}
             callSeconds={callSeconds}
             speechSupported={speechSupported}
             micNotice={micNotice}
+            waveformBarsRef={waveformBarsRef}
+            isLiveMicActive={isLiveMicActive}
             onToggleCall={handleToggleCall}
             onToggleMic={handleToggleMic}
+            onToggleAmbience={handleToggleAmbience}
             onSelectPrompt={handleSelectPrompt}
             onSendCustomMessage={(text) => {
               void handleSendCustomMessage(text);

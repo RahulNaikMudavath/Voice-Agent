@@ -1,22 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Phone, PhoneOff, Send } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Send, Waves } from 'lucide-react';
 import { KAI_AVATAR_URL } from '../data/scenarios';
 import type { ChatMessage, QuickPrompt } from '../types/receptionist';
+
+export type StageState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 interface VoiceStageProps {
   scenarioBadge: string;
   messages: ChatMessage[];
   prompts: QuickPrompt[];
   isCallActive: boolean;
-  isSpeaking: boolean;
+  stageState: StageState;
   isMuted: boolean;
   isListening: boolean;
   isThinking: boolean;
+  isAmbienceEnabled: boolean;
+  isAudioEnabled: boolean;
   callSeconds: number;
   speechSupported: boolean;
   micNotice: string | null;
+  waveformBarsRef: React.MutableRefObject<Array<HTMLSpanElement | null>>;
+  isLiveMicActive: boolean;
   onToggleCall: () => void;
   onToggleMic: () => void;
+  onToggleAmbience: () => void;
   onSelectPrompt: (prompt: QuickPrompt) => void;
   onSendCustomMessage: (text: string) => void;
   isSplitLayout: boolean;
@@ -28,20 +35,35 @@ function formatCallTime(secs: number): string {
   return `${m}:${s}`;
 }
 
+const BAR_HEIGHT_CLASSES = [
+  'h-6',
+  'h-8',
+  'h-5',
+  'h-8',
+  'h-6',
+  'h-7',
+  'h-4',
+];
+
 export function VoiceStage({
   scenarioBadge,
   messages,
   prompts,
   isCallActive,
-  isSpeaking,
+  stageState,
   isMuted,
   isListening,
   isThinking,
+  isAmbienceEnabled,
+  isAudioEnabled,
   callSeconds,
   speechSupported,
   micNotice,
+  waveformBarsRef,
+  isLiveMicActive,
   onToggleCall,
   onToggleMic,
+  onToggleAmbience,
   onSelectPrompt,
   onSendCustomMessage,
   isSplitLayout,
@@ -67,19 +89,45 @@ export function VoiceStage({
     onSendCustomMessage(trimmed);
   };
 
-  const statusText = isListening
-    ? `Listening · ${formatCallTime(callSeconds)}`
-    : isCallActive
-      ? `Connected · ${formatCallTime(callSeconds)}`
-      : 'Ready · 00:00';
+  const formattedTime = formatCallTime(callSeconds);
 
-  const statusDotColor = isListening
-    ? 'bg-light-secondary'
-    : isCallActive
-      ? 'bg-success'
-      : 'bg-success';
+  const statusText =
+    stageState === 'listening'
+      ? `Listening · ${formattedTime}`
+      : stageState === 'thinking'
+        ? `Checking PMS · ${formattedTime}`
+        : stageState === 'speaking'
+          ? `Speaking · ${formattedTime}`
+          : isCallActive
+            ? `Connected · ${formattedTime}`
+            : 'Ready · 00:00';
 
-  const waveformActive = isSpeaking || isListening;
+  const statusDotColor =
+    stageState === 'listening'
+      ? 'bg-light-secondary'
+      : stageState === 'thinking'
+        ? 'bg-warning'
+        : stageState === 'speaking'
+          ? 'bg-light-primary'
+          : 'bg-success';
+
+  const haloClass =
+    stageState === 'listening'
+      ? 'avatar-halo avatar-halo-listening'
+      : stageState === 'thinking'
+        ? 'avatar-halo avatar-halo-thinking'
+        : stageState === 'speaking'
+          ? 'avatar-halo avatar-halo-speaking'
+          : 'avatar-halo';
+
+  const waveformClass =
+    isLiveMicActive
+      ? ''
+      : stageState === 'speaking' || stageState === 'listening'
+        ? 'is-speaking'
+        : stageState === 'thinking'
+          ? 'is-thinking'
+          : '';
 
   return (
     <section
@@ -95,8 +143,12 @@ export function VoiceStage({
         <div className="flex flex-col sm:flex-row items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
           <div className="flex items-center gap-gutter-md min-w-0">
             <div className="relative shrink-0 w-16 h-16">
+              <span
+                className={`absolute inset-0 rounded-full border-2 ${haloClass}`}
+                aria-hidden="true"
+              />
               {!avatarFailed ? (
-                <div className="w-16 h-16 rounded-full overflow-hidden border border-light-outline-variant bg-light-surface-container">
+                <div className="relative w-16 h-16 rounded-full overflow-hidden border border-light-outline-variant bg-light-surface-container">
                   <img
                     src={KAI_AVATAR_URL}
                     alt="Kai, Kaimana Beach Resort AI Receptionist"
@@ -106,12 +158,12 @@ export function VoiceStage({
                   />
                 </div>
               ) : (
-                <div className="w-16 h-16 rounded-full border border-light-outline-variant bg-light-surface-container text-light-primary flex items-center justify-center font-headline text-2xl font-semibold">
+                <div className="relative w-16 h-16 rounded-full border border-light-outline-variant bg-light-surface-container text-light-primary flex items-center justify-center font-headline text-2xl font-semibold">
                   K
                 </div>
               )}
               <span
-                className={`absolute bottom-0 right-0 w-4 h-4 rounded-full ${statusDotColor} border-2 border-light-surface-container-lowest`}
+                className={`absolute bottom-0 right-0 w-4 h-4 rounded-full ${statusDotColor} border-2 border-light-surface-container-lowest transition-colors duration-150`}
                 aria-hidden="true"
               />
             </div>
@@ -141,18 +193,26 @@ export function VoiceStage({
           <div className="flex items-center gap-gutter-md shrink-0">
             <div
               id="waveform-bars"
-              className={`flex items-center gap-1 h-8 px-gutter-sm ${
-                waveformActive ? 'is-speaking' : ''
-              }`}
+              className={`flex items-center gap-1 h-8 px-gutter-sm ${waveformClass}`}
               aria-hidden="true"
             >
-              <span className="voice-bar w-1 h-6 rounded-full bg-light-secondary" />
-              <span className="voice-bar w-1 h-8 rounded-full bg-light-secondary" />
-              <span className="voice-bar w-1 h-5 rounded-full bg-light-secondary" />
-              <span className="voice-bar w-1 h-8 rounded-full bg-light-primary" />
-              <span className="voice-bar w-1 h-6 rounded-full bg-light-secondary" />
-              <span className="voice-bar w-1 h-7 rounded-full bg-light-secondary" />
-              <span className="voice-bar w-1 h-4 rounded-full bg-light-secondary" />
+              {BAR_HEIGHT_CLASSES.map((heightCls, idx) => (
+                <span
+                  key={idx}
+                  ref={(el) => {
+                    waveformBarsRef.current[idx] = el;
+                  }}
+                  className={`voice-bar w-1 ${heightCls} rounded-full transition-colors duration-150 ${
+                    stageState === 'listening'
+                      ? 'bg-light-secondary'
+                      : stageState === 'thinking'
+                        ? 'bg-warning'
+                        : idx === 3
+                          ? 'bg-light-primary'
+                          : 'bg-light-secondary'
+                  }`}
+                />
+              ))}
             </div>
 
             <div className="flex items-center gap-gutter-sm">
@@ -277,12 +337,40 @@ export function VoiceStage({
           </div>
         )}
 
-        {/* Quick Guest Prompts & Custom Input */}
+        {/* Quick Guest Prompts, Ambience Toggle & Custom Input */}
         <div className="flex flex-col gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
           <div className="flex flex-col gap-1.5">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Try saying as a guest:
-            </span>
+            <div className="flex items-center justify-between gap-gutter-sm flex-wrap">
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                Try saying as a guest:
+              </span>
+
+              <button
+                id="btn-ambience-toggle"
+                type="button"
+                aria-pressed={isAmbienceEnabled}
+                disabled={!isAudioEnabled}
+                onClick={onToggleAmbience}
+                title={
+                  !isAudioEnabled
+                    ? 'Unmute voice to enable ocean ambience'
+                    : isAmbienceEnabled
+                      ? 'Turn off shoreline ocean breeze during calls'
+                      : 'Play subtle shoreline ocean breeze during calls'
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-label text-label-sm whitespace-nowrap shrink-0 transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 ${
+                  isAmbienceEnabled && isAudioEnabled
+                    ? 'bg-light-secondary/10 text-light-secondary border-light-secondary/40'
+                    : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:text-light-on-surface'
+                }`}
+              >
+                <Waves className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                <span>
+                  {isAmbienceEnabled && isAudioEnabled ? 'Ocean Breeze On' : 'Ocean Breeze'}
+                </span>
+              </button>
+            </div>
+
             <div
               id="quick-prompts-row"
               className="flex flex-wrap items-center gap-gutter-sm"
