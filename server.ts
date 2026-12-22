@@ -62,7 +62,15 @@ interface KaiBookingMutationPayload {
   price?: number;
 }
 
+interface KaiAudioRequestBody {
+  audioBase64?: string;
+  mimeType?: string;
+  scenario?: KaiRequestBody['scenario'];
+  history?: ChatMessage[];
+}
+
 interface KaiResponsePayload {
+  transcript?: string;
   reply: string;
   action: string;
   suiteStatus?: string;
@@ -70,46 +78,84 @@ interface KaiResponsePayload {
   bookingMutation?: KaiBookingMutationPayload;
 }
 
-async function startServer() {
-  const app = express();
-  app.use(express.json({ limit: '1mb' }));
+const KAI_BOOKING_SCHEMA = {
+  type: 'object',
+  description:
+    'Optional reservation/request confirmation card shown inline when a NEW booking, delivery, hold, or scheduled service is confirmed.',
+  properties: {
+    title: {
+      type: 'string',
+      description: 'Short service title (e.g., "60-Min Lomilomi Massage").',
+    },
+    location: {
+      type: 'string',
+      description: 'Venue or villa (e.g., "Oceanfront Spa" or "Villa 14").',
+    },
+    time: {
+      type: 'string',
+      description: 'Scheduled time (e.g., "2:30 PM today").',
+    },
+    note: {
+      type: 'string',
+      description: 'Brief detail or preference (optional).',
+    },
+    price: {
+      type: 'number',
+      description: 'Estimated USD charge (0 for complimentary services).',
+    },
+  },
+  required: ['title', 'location', 'time'],
+};
 
-  app.post('/api/kai/respond', async (req, res) => {
-    const startTime = Date.now();
-    try {
-      if (!process.env.GEMINI_API_KEY) {
-        res.status(500).json({
-          error:
-            'GEMINI_API_KEY is not configured. Please check the Settings > Secrets panel.',
-        });
-        return;
-      }
+const KAI_MUTATION_SCHEMA = {
+  type: 'object',
+  description:
+    'Optional update/cancel/restore operation targeting an existing reservation on the folio.',
+  properties: {
+    operation: {
+      type: 'string',
+      enum: ['update', 'cancel', 'restore'],
+    },
+    targetId: {
+      type: 'string',
+      description: 'Exact booking id from Current Reservations on Folio.',
+    },
+    title: {
+      type: 'string',
+      description: 'Title fallback if targetId is uncertain.',
+    },
+    time: {
+      type: 'string',
+      description: 'New scheduled time (for update).',
+    },
+    note: {
+      type: 'string',
+      description: 'Updated special note (for update).',
+    },
+    price: {
+      type: 'number',
+      description: 'Updated USD price if changed.',
+    },
+  },
+  required: ['operation'],
+};
 
-      const body = (req.body || {}) as KaiRequestBody;
-      const guestMessage = typeof body.message === 'string' ? body.message.trim() : '';
+function buildKaiSystemInstruction(scenario: KaiRequestBody['scenario'] = {}): string {
+  const bookings = Array.isArray(scenario.bookings) ? scenario.bookings : [];
 
-      if (!guestMessage) {
-        res.status(400).json({ error: 'Please provide a guest message.' });
-        return;
-      }
+  const bookingsSummary =
+    bookings.length > 0
+      ? bookings
+          .map(
+            (b) =>
+              `- [${b.id}] "${b.title}" (${b.status}) at ${b.location}, ${b.time}, price: ${
+                typeof b.price === 'number' ? `$${b.price}` : 'unpriced'
+              }${b.note ? `, note: ${b.note}` : ''}`
+          )
+          .join('\n')
+      : 'None yet';
 
-      const scenario = body.scenario ?? {};
-      const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
-      const bookings = Array.isArray(scenario.bookings) ? scenario.bookings : [];
-
-      const bookingsSummary =
-        bookings.length > 0
-          ? bookings
-              .map(
-                (b) =>
-                  `- [${b.id}] "${b.title}" (${b.status}) at ${b.location}, ${b.time}, price: ${
-                    typeof b.price === 'number' ? `$${b.price}` : 'unpriced'
-                  }${b.note ? `, note: ${b.note}` : ''}`
-              )
-              .join('\n')
-          : 'None yet';
-
-      const systemInstruction = `You are Kai, the warm, gracious AI Voice Receptionist at Kaimana Beach Resort, a serene luxury oceanfront villa resort in Hawaii.
+  return `You are Kai, the warm, gracious AI Voice Receptionist at Kaimana Beach Resort, a serene luxury oceanfront villa resort in Hawaii.
 
 Current Guest Context:
 - Active scenario: ${scenario.title || 'General Reception'}
@@ -140,6 +186,143 @@ Style Guidelines:
 - When the guest requests a NEW booking, delivery, hold, or scheduled service, populate the optional "booking" object with concise title, location, time, optional note, and numeric "price" (0 for complimentary). Omit "booking" for informational questions like Wi-Fi or hours.
 - When the guest asks to CHANGE, RESCHEDULE, UPDATE NOTE, CANCEL, or RESTORE an existing reservation listed in "Current Reservations on Folio", populate "bookingMutation" with the matching "targetId", "operation" ("update", "cancel", or "restore"), and updated fields instead of creating a duplicate "booking".
 - When the request meaningfully changes suite status (e.g., early check-in, cabana booked, transfer confirmed, late checkout extended), optionally provide a short 2–4 word "suiteStatus".`;
+}
+
+function formatKaiResponse(raw: string, latencyMs: number) {
+  let parsed: KaiResponsePayload;
+  try {
+    parsed = JSON.parse(raw) as KaiResponsePayload;
+  } catch {
+    parsed = {
+      reply: raw,
+      action: 'Logged guest request to resort PMS',
+    };
+  }
+
+  const validBooking =
+    parsed.booking &&
+    typeof parsed.booking.title === 'string' &&
+    parsed.booking.title.trim() &&
+    typeof parsed.booking.location === 'string' &&
+    parsed.booking.location.trim() &&
+    typeof parsed.booking.time === 'string' &&
+    parsed.booking.time.trim()
+      ? {
+          title: parsed.booking.title.trim(),
+          location: parsed.booking.location.trim(),
+          time: parsed.booking.time.trim(),
+          note:
+            typeof parsed.booking.note === 'string' && parsed.booking.note.trim()
+              ? parsed.booking.note.trim()
+              : undefined,
+          price:
+            typeof parsed.booking.price === 'number' && Number.isFinite(parsed.booking.price)
+              ? Math.max(0, Math.round(parsed.booking.price))
+              : undefined,
+        }
+      : undefined;
+
+  const validMutation =
+    parsed.bookingMutation &&
+    (parsed.bookingMutation.operation === 'update' ||
+      parsed.bookingMutation.operation === 'cancel' ||
+      parsed.bookingMutation.operation === 'restore')
+      ? {
+          operation: parsed.bookingMutation.operation,
+          targetId:
+            typeof parsed.bookingMutation.targetId === 'string' &&
+            parsed.bookingMutation.targetId.trim()
+              ? parsed.bookingMutation.targetId.trim()
+              : undefined,
+          title:
+            typeof parsed.bookingMutation.title === 'string' &&
+            parsed.bookingMutation.title.trim()
+              ? parsed.bookingMutation.title.trim()
+              : undefined,
+          time:
+            typeof parsed.bookingMutation.time === 'string' &&
+            parsed.bookingMutation.time.trim()
+              ? parsed.bookingMutation.time.trim()
+              : undefined,
+          note:
+            typeof parsed.bookingMutation.note === 'string' &&
+            parsed.bookingMutation.note.trim()
+              ? parsed.bookingMutation.note.trim()
+              : undefined,
+          price:
+            typeof parsed.bookingMutation.price === 'number' &&
+            Number.isFinite(parsed.bookingMutation.price)
+              ? Math.max(0, Math.round(parsed.bookingMutation.price))
+              : undefined,
+        }
+      : undefined;
+
+  const validSuiteStatus =
+    typeof parsed.suiteStatus === 'string' && parsed.suiteStatus.trim()
+      ? parsed.suiteStatus.trim().slice(0, 32)
+      : undefined;
+
+  const validTranscript =
+    typeof parsed.transcript === 'string' && parsed.transcript.trim()
+      ? parsed.transcript.trim()
+      : undefined;
+
+  return {
+    transcript: validTranscript,
+    reply: parsed.reply,
+    action: parsed.action || 'Logged guest request to resort PMS',
+    suiteStatus: validSuiteStatus,
+    booking: validMutation ? undefined : validBooking,
+    bookingMutation: validMutation,
+    latencyMs,
+  };
+}
+
+function normalizeAudioMimeType(raw?: string): string {
+  const clean = (raw || 'audio/webm').split(';')[0].trim().toLowerCase();
+  if (clean === 'audio/x-m4a') return 'audio/m4a';
+  if (
+    clean === 'audio/webm' ||
+    clean === 'audio/wav' ||
+    clean === 'audio/mp3' ||
+    clean === 'audio/mpeg' ||
+    clean === 'audio/ogg' ||
+    clean === 'audio/mp4' ||
+    clean === 'audio/m4a' ||
+    clean === 'audio/aac' ||
+    clean === 'audio/flac'
+  ) {
+    return clean;
+  }
+  return 'audio/webm';
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '10mb' }));
+
+  app.post('/api/kai/respond', async (req, res) => {
+    const startTime = Date.now();
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(500).json({
+          error:
+            'GEMINI_API_KEY is not configured. Add it to your .env file (or Settings > Secrets) to talk with Kai live.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as KaiRequestBody;
+      const guestMessage = typeof body.message === 'string' ? body.message.trim() : '';
+
+      if (!guestMessage) {
+        res.status(400).json({ error: 'Please provide a guest message.' });
+        return;
+      }
+
+      const scenario = body.scenario ?? {};
+      const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+      const systemInstruction = buildKaiSystemInstruction(scenario);
 
       const transcriptContext =
         history.length > 0
@@ -179,66 +362,8 @@ Style Guidelines:
                 description:
                   'Optional updated short suite status label (2-4 words, e.g., "Spa Booked · 2:30 PM").',
               },
-              booking: {
-                type: 'object',
-                description:
-                  'Optional reservation/request confirmation card shown inline when a NEW booking, delivery, hold, or scheduled service is confirmed.',
-                properties: {
-                  title: {
-                    type: 'string',
-                    description: 'Short service title (e.g., "60-Min Lomilomi Massage").',
-                  },
-                  location: {
-                    type: 'string',
-                    description: 'Venue or villa (e.g., "Oceanfront Spa" or "Villa 14").',
-                  },
-                  time: {
-                    type: 'string',
-                    description: 'Scheduled time (e.g., "2:30 PM today").',
-                  },
-                  note: {
-                    type: 'string',
-                    description: 'Brief detail or preference (optional).',
-                  },
-                  price: {
-                    type: 'number',
-                    description: 'Estimated USD charge (0 for complimentary services).',
-                  },
-                },
-                required: ['title', 'location', 'time'],
-              },
-              bookingMutation: {
-                type: 'object',
-                description:
-                  'Optional update/cancel/restore operation targeting an existing reservation on the folio.',
-                properties: {
-                  operation: {
-                    type: 'string',
-                    enum: ['update', 'cancel', 'restore'],
-                  },
-                  targetId: {
-                    type: 'string',
-                    description: 'Exact booking id from Current Reservations on Folio.',
-                  },
-                  title: {
-                    type: 'string',
-                    description: 'Title fallback if targetId is uncertain.',
-                  },
-                  time: {
-                    type: 'string',
-                    description: 'New scheduled time (for update).',
-                  },
-                  note: {
-                    type: 'string',
-                    description: 'Updated special note (for update).',
-                  },
-                  price: {
-                    type: 'number',
-                    description: 'Updated USD price if changed.',
-                  },
-                },
-                required: ['operation'],
-              },
+              booking: KAI_BOOKING_SCHEMA,
+              bookingMutation: KAI_MUTATION_SCHEMA,
             },
             required: ['reply', 'action'],
           },
@@ -253,94 +378,111 @@ Style Guidelines:
         return;
       }
 
-      let parsed: KaiResponsePayload;
-      try {
-        parsed = JSON.parse(raw) as KaiResponsePayload;
-      } catch {
-        parsed = {
-          reply: raw,
-          action: 'Logged guest request to resort PMS',
-        };
-      }
-
-      const validBooking =
-        parsed.booking &&
-        typeof parsed.booking.title === 'string' &&
-        parsed.booking.title.trim() &&
-        typeof parsed.booking.location === 'string' &&
-        parsed.booking.location.trim() &&
-        typeof parsed.booking.time === 'string' &&
-        parsed.booking.time.trim()
-          ? {
-              title: parsed.booking.title.trim(),
-              location: parsed.booking.location.trim(),
-              time: parsed.booking.time.trim(),
-              note:
-                typeof parsed.booking.note === 'string' && parsed.booking.note.trim()
-                  ? parsed.booking.note.trim()
-                  : undefined,
-              price:
-                typeof parsed.booking.price === 'number' && Number.isFinite(parsed.booking.price)
-                  ? Math.max(0, Math.round(parsed.booking.price))
-                  : undefined,
-            }
-          : undefined;
-
-      const validMutation =
-        parsed.bookingMutation &&
-        (parsed.bookingMutation.operation === 'update' ||
-          parsed.bookingMutation.operation === 'cancel' ||
-          parsed.bookingMutation.operation === 'restore')
-          ? {
-              operation: parsed.bookingMutation.operation,
-              targetId:
-                typeof parsed.bookingMutation.targetId === 'string' &&
-                parsed.bookingMutation.targetId.trim()
-                  ? parsed.bookingMutation.targetId.trim()
-                  : undefined,
-              title:
-                typeof parsed.bookingMutation.title === 'string' &&
-                parsed.bookingMutation.title.trim()
-                  ? parsed.bookingMutation.title.trim()
-                  : undefined,
-              time:
-                typeof parsed.bookingMutation.time === 'string' &&
-                parsed.bookingMutation.time.trim()
-                  ? parsed.bookingMutation.time.trim()
-                  : undefined,
-              note:
-                typeof parsed.bookingMutation.note === 'string' &&
-                parsed.bookingMutation.note.trim()
-                  ? parsed.bookingMutation.note.trim()
-                  : undefined,
-              price:
-                typeof parsed.bookingMutation.price === 'number' &&
-                Number.isFinite(parsed.bookingMutation.price)
-                  ? Math.max(0, Math.round(parsed.bookingMutation.price))
-                  : undefined,
-            }
-          : undefined;
-
-      const validSuiteStatus =
-        typeof parsed.suiteStatus === 'string' && parsed.suiteStatus.trim()
-          ? parsed.suiteStatus.trim().slice(0, 32)
-          : undefined;
-
-      const latencyMs = Date.now() - startTime;
-      res.json({
-        reply: parsed.reply,
-        action: parsed.action || 'Logged guest request to resort PMS',
-        suiteStatus: validSuiteStatus,
-        booking: validMutation ? undefined : validBooking,
-        bookingMutation: validMutation,
-        latencyMs,
-      });
+      res.json(formatKaiResponse(raw, Date.now() - startTime));
     } catch (error: unknown) {
       const err = error as { status?: number; message?: string };
       const status = typeof err?.status === 'number' ? err.status : 500;
       const msg =
         err?.message || 'Unable to reach Kai right now. Please try again in a moment.';
       console.error('[/api/kai/respond] error:', msg);
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: msg });
+    }
+  });
+
+  app.post('/api/kai/respond-audio', async (req, res) => {
+    const startTime = Date.now();
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(500).json({
+          error:
+            'GEMINI_API_KEY is not configured. Add it to your .env file (or Settings > Secrets) to process voice recordings.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as KaiAudioRequestBody;
+      const audioBase64 =
+        typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+
+      if (!audioBase64) {
+        res.status(400).json({ error: 'No audio recording was received. Please try speaking again.' });
+        return;
+      }
+
+      const mimeType = normalizeAudioMimeType(body.mimeType);
+      const scenario = body.scenario ?? {};
+      const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+      const systemInstruction = `${buildKaiSystemInstruction(scenario)}
+- You are receiving the guest's actual spoken audio clip.
+- First transcribe accurately what the guest said into "transcript". If the audio is silent or unintelligible, set "transcript" to "" and politely ask the guest to repeat their request.`;
+
+      const transcriptContext =
+        history.length > 0
+          ? history
+              .map((m) => `${m.sender === 'kai' ? 'Kai' : 'Guest'}: ${m.text}`)
+              .join('\n')
+          : '';
+
+      const promptText = transcriptContext
+        ? `Recent call transcript:\n${transcriptContext}\n\nListen to the attached guest voice clip, transcribe it into "transcript", and respond as Kai.`
+        : 'Listen to the attached guest voice clip, transcribe it into "transcript", and respond as Kai.';
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: [
+          { type: 'text', text: promptText },
+          { type: 'audio', data: audioBase64, mime_type: mimeType },
+        ],
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              transcript: {
+                type: 'string',
+                description: 'Accurate verbatim transcript of the guest speech.',
+              },
+              reply: {
+                type: 'string',
+                description:
+                  'Kai spoken response to the guest (1-2 warm, concise sentences).',
+              },
+              action: {
+                type: 'string',
+                description:
+                  'Concise front desk PMS action logged (max 8 words).',
+              },
+              suiteStatus: {
+                type: 'string',
+                description: 'Optional updated short suite status label (2-4 words).',
+              },
+              booking: KAI_BOOKING_SCHEMA,
+              bookingMutation: KAI_MUTATION_SCHEMA,
+            },
+            required: ['transcript', 'reply', 'action'],
+          },
+        },
+      });
+
+      const raw = interaction.output_text?.trim();
+      if (!raw) {
+        res.status(502).json({
+          error: 'Receptionist service returned an empty audio response. Please try again.',
+        });
+        return;
+      }
+
+      res.json(formatKaiResponse(raw, Date.now() - startTime));
+    } catch (error: unknown) {
+      const err = error as { status?: number; message?: string };
+      const status = typeof err?.status === 'number' ? err.status : 500;
+      const msg =
+        err?.message || 'Unable to process voice audio right now. Please try again.';
+      console.error('[/api/kai/respond-audio] error:', msg);
       res.status(status >= 400 && status < 600 ? status : 500).json({ error: msg });
     }
   });

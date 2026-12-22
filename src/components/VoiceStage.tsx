@@ -16,6 +16,11 @@ import type { ChatMessage, QuickPrompt } from '../types/receptionist';
 
 export type StageState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
+export interface MicNotice {
+  message: string;
+  tone: 'info' | 'warning' | 'error';
+}
+
 interface VoiceStageProps {
   scenarioBadge: string;
   messages: ChatMessage[];
@@ -24,13 +29,15 @@ interface VoiceStageProps {
   stageState: StageState;
   isMuted: boolean;
   isListening: boolean;
+  isRecorderMode: boolean;
   isThinking: boolean;
   isAmbienceEnabled: boolean;
   isHandsFree: boolean;
   isAudioEnabled: boolean;
   callSeconds: number;
   speechSupported: boolean;
-  micNotice: string | null;
+  micNotice: MicNotice | null;
+  micLevel: number;
   interimTranscript: string;
   speakingMessageId: string | null;
   highlightedBookingId: string | null;
@@ -78,6 +85,7 @@ export function VoiceStage({
   stageState,
   isMuted,
   isListening,
+  isRecorderMode,
   isThinking,
   isAmbienceEnabled,
   isHandsFree,
@@ -85,6 +93,7 @@ export function VoiceStage({
   callSeconds,
   speechSupported,
   micNotice,
+  micLevel,
   interimTranscript,
   speakingMessageId,
   highlightedBookingId,
@@ -129,7 +138,7 @@ export function VoiceStage({
 
   const statusText =
     stageState === 'listening'
-      ? `Listening · ${formattedTime}`
+      ? `${isRecorderMode ? 'Recording' : 'Listening'} · ${formattedTime}`
       : stageState === 'thinking'
         ? `Checking PMS · ${formattedTime}`
         : stageState === 'speaking'
@@ -273,7 +282,9 @@ export function VoiceStage({
                 aria-label={
                   speechSupported
                     ? isListening
-                      ? 'Stop voice input'
+                      ? isRecorderMode
+                        ? 'Stop recording and send to Kai'
+                        : 'Stop listening and send to Kai'
                       : isMuted
                         ? 'Unmute microphone and speak'
                         : 'Speak to Kai'
@@ -284,8 +295,10 @@ export function VoiceStage({
                 title={
                   speechSupported
                     ? isListening
-                      ? 'Listening… click to stop'
-                      : 'Click to speak a request'
+                      ? isRecorderMode
+                        ? 'Recording… click to send now'
+                        : 'Listening… click to send now'
+                      : 'Click to speak directly to Kai'
                     : isMuted
                       ? 'Unmute microphone'
                       : 'Mute microphone'
@@ -403,10 +416,24 @@ export function VoiceStage({
               id="interim-transcript-bubble"
               className="message-enter flex flex-col items-end self-end gap-gutter-xs max-w-[85%]"
             >
-              <div className="flex items-center gap-gutter-xs">
+              <div className="flex items-center gap-gutter-xs flex-wrap justify-end">
                 <span className="font-label text-label-sm text-light-secondary">
-                  Guest · Live
+                  {isRecorderMode ? 'Guest · Recording' : 'Guest · Live'}
                 </span>
+                {isLiveMicActive && (
+                  <span
+                    className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-light-on-surface-variant tabular-nums"
+                    title="Live microphone input level"
+                  >
+                    <span className="w-12 h-1.5 rounded-full bg-light-surface-container overflow-hidden border border-light-outline-variant/60">
+                      <span
+                        className="block h-full rounded-full bg-light-secondary transition-[width] duration-100"
+                        style={{ width: `${Math.max(4, micLevel)}%` }}
+                      />
+                    </span>
+                    <span>{micLevel}%</span>
+                  </span>
+                )}
               </div>
               <div className="rounded-lg border border-dashed border-light-secondary/60 bg-light-surface-container-lowest px-gutter-md py-3 text-light-on-surface font-body text-body-md text-pretty">
                 {interimTranscript ? (
@@ -419,7 +446,9 @@ export function VoiceStage({
                   </>
                 ) : (
                   <span className="text-light-on-surface-variant italic">
-                    Listening for your voice…
+                    {isRecorderMode
+                      ? 'Recording your voice… pause or tap mic to send'
+                      : 'Listening for your voice… speak now'}
                   </span>
                 )}
               </div>
@@ -443,9 +472,15 @@ export function VoiceStage({
         {micNotice && (
           <div
             role="status"
-            className="text-body-md text-light-secondary bg-light-surface-container-low border border-light-outline-variant rounded-md px-gutter-md py-2"
+            className={`text-body-md rounded-md px-gutter-md py-2 border ${
+              micNotice.tone === 'error'
+                ? 'text-light-on-error-container bg-light-error-container/70 border-light-error/30'
+                : micNotice.tone === 'warning'
+                  ? 'text-warning bg-warning/10 border-warning/30'
+                  : 'text-light-secondary bg-light-surface-container-low border-light-outline-variant'
+            }`}
           >
-            {micNotice}
+            {micNotice.message}
           </div>
         )}
 
