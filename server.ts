@@ -34,9 +34,17 @@ interface KaiRequestBody {
   history?: ChatMessage[];
 }
 
+interface KaiBookingPayload {
+  title: string;
+  location: string;
+  time: string;
+  note?: string;
+}
+
 interface KaiResponsePayload {
   reply: string;
   action: string;
+  booking?: KaiBookingPayload;
 }
 
 async function startServer() {
@@ -88,7 +96,8 @@ Style Guidelines:
 - Speak naturally as a seasoned luxury hospitality receptionist on a live voice call.
 - Keep replies concise (1–2 crisp, warm sentences, under 45 words) so they sound effortless when read aloud.
 - Address the guest respectfully by last name if known from the Guest & Villa field.
-- Always produce a short, specific Front Desk PMS action log string (max 8 words) summarizing what Kai logged or confirmed for the front desk folio.`;
+- Always produce a short, specific Front Desk PMS action log string (max 8 words) summarizing what Kai logged or confirmed for the front desk folio.
+- When the guest is booking, scheduling, ordering, holding bags, or reserving a service (e.g. massage, dinner, breakfast delivery, cabana, towels, airport transfer), ALSO populate the optional "booking" object with concise title, location, time, and optional note. Omit "booking" for purely informational questions like Wi-Fi or hours.`;
 
       const transcriptContext =
         history.length > 0
@@ -123,6 +132,30 @@ Style Guidelines:
                 description:
                   'Concise front desk PMS action logged (max 8 words, e.g., "Checked Oceanfront Spa availability for 2:30 PM").',
               },
+              booking: {
+                type: 'object',
+                description:
+                  'Optional reservation/request confirmation card shown inline when a booking, delivery, hold, or scheduled service is confirmed.',
+                properties: {
+                  title: {
+                    type: 'string',
+                    description: 'Short service title (e.g., "60-Min Lomilomi Massage").',
+                  },
+                  location: {
+                    type: 'string',
+                    description: 'Venue or villa (e.g., "Oceanfront Spa" or "Villa 14").',
+                  },
+                  time: {
+                    type: 'string',
+                    description: 'Scheduled time (e.g., "2:30 PM today").',
+                  },
+                  note: {
+                    type: 'string',
+                    description: 'Brief detail or preference (optional).',
+                  },
+                },
+                required: ['title', 'location', 'time'],
+              },
             },
             required: ['reply', 'action'],
           },
@@ -147,10 +180,30 @@ Style Guidelines:
         };
       }
 
+      const validBooking =
+        parsed.booking &&
+        typeof parsed.booking.title === 'string' &&
+        parsed.booking.title.trim() &&
+        typeof parsed.booking.location === 'string' &&
+        parsed.booking.location.trim() &&
+        typeof parsed.booking.time === 'string' &&
+        parsed.booking.time.trim()
+          ? {
+              title: parsed.booking.title.trim(),
+              location: parsed.booking.location.trim(),
+              time: parsed.booking.time.trim(),
+              note:
+                typeof parsed.booking.note === 'string' && parsed.booking.note.trim()
+                  ? parsed.booking.note.trim()
+                  : undefined,
+            }
+          : undefined;
+
       const latencyMs = Date.now() - startTime;
       res.json({
         reply: parsed.reply,
         action: parsed.action || 'Logged guest request to resort PMS',
+        booking: validBooking,
         latencyMs,
       });
     } catch (error: unknown) {

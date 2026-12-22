@@ -36,6 +36,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'I’ve just checked Oceanfront Villa 14 for you, Ms. Vance—it’s freshly inspected and ready now. We’ll have chilled hibiscus tea waiting when you arrive.',
         action: 'Early check-in confirmed for 11:30 AM',
+        booking: {
+          title: 'Early Check-In',
+          location: 'Oceanfront Villa 14',
+          time: '11:30 AM today',
+          note: 'Chilled hibiscus tea welcome setup',
+        },
       },
       {
         id: 'arrival-p2',
@@ -43,6 +49,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'Of course. I’ve logged a complimentary bell-desk hold under tag #408 and sent your digital key to your phone for whenever you’re ready.',
         action: 'Digital mobile key dispatched via SMS',
+        booking: {
+          title: 'Bell Desk Luggage Hold',
+          location: 'Tag #408 · Main Lobby',
+          time: 'Until 6:18 PM sunset',
+          note: 'Digital mobile key sent via SMS',
+        },
       },
     ],
   },
@@ -75,6 +87,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'I’ve reserved Cabana 3 at South Cove for 10:00 AM tomorrow, complete with chilled towels and two sets of snorkel gear.',
         action: 'Reserved South Cove Cabana #3 · 10:00 AM',
+        booking: {
+          title: 'South Cove Cabana #3',
+          location: 'Beach Club',
+          time: '10:00 AM tomorrow',
+          note: 'Chilled towels & 2 snorkel sets included',
+        },
       },
       {
         id: 'cabana-p2',
@@ -82,6 +100,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'Done—I’ve added a tropical fruit platter and chilled sparkling water to your cabana setup, billed to Villa 08.',
         action: 'Added refreshment tray to Villa 08 folio',
+        booking: {
+          title: 'Refreshment Tray',
+          location: 'South Cove Cabana #3',
+          time: '10:00 AM tomorrow',
+          note: 'Fresh pineapple & chilled sparkling water',
+        },
       },
     ],
   },
@@ -114,6 +138,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'Lovely choice—sunset is at 6:18 PM tonight. I’ve scheduled private terrace service for 6:30 PM at Villa 21 with your shellfish allergy noted for the chef.',
         action: 'Scheduled In-Villa Dining · 6:30 PM',
+        booking: {
+          title: 'Private Terrace Dinner',
+          location: 'Oceanfront Villa 21',
+          time: '6:30 PM tonight',
+          note: 'Table for 2 · Shellfish allergy flagged',
+        },
       },
       {
         id: 'dining-p2',
@@ -121,6 +151,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'Our sommelier recommends the chilled Marlborough Sauvignon Blanc—I’ll have a bottle decanted and brought up 15 minutes before dinner.',
         action: 'Sommelier pairing added to dining order',
+        booking: {
+          title: 'Sommelier Wine Pairing',
+          location: 'Oceanfront Villa 21',
+          time: '6:15 PM tonight',
+          note: 'Chilled Marlborough Sauvignon Blanc',
+        },
       },
     ],
   },
@@ -153,6 +189,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'I’ve extended your checkout for Villa 05 to 2:00 PM complimentary, and reserved our private Departure Lounge shower suite for you from 2:00 PM to 4:30 PM.',
         action: 'Extended checkout to 2:00 PM + Lounge reserved',
+        booking: {
+          title: 'Late Checkout & Lounge',
+          location: 'Villa 05 & Departure Lounge',
+          time: '2:00 PM – 4:30 PM',
+          note: 'Complimentary extension + shower suite',
+        },
       },
       {
         id: 'checkout-p2',
@@ -160,6 +202,12 @@ export const SCENARIOS: Scenario[] = [
         reply:
           'Your private SUV transfer is confirmed for 5:00 PM at the main porte-cochère, and I’ve emailed your itemized resort folio.',
         action: 'Airport SUV transfer booked · 5:00 PM',
+        booking: {
+          title: 'Private Airport SUV',
+          location: 'Main Porte-Cochère',
+          time: '5:00 PM today',
+          note: 'Itemized folio emailed to guest',
+        },
       },
     ],
   },

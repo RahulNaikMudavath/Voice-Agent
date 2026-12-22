@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff, Send, Waves } from 'lucide-react';
 import { KAI_AVATAR_URL } from '../data/scenarios';
+import { BookingConfirmationCard } from './BookingConfirmationCard';
 import type { ChatMessage, QuickPrompt } from '../types/receptionist';
 
 export type StageState = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -26,6 +27,11 @@ interface VoiceStageProps {
   onToggleAmbience: () => void;
   onSelectPrompt: (prompt: QuickPrompt) => void;
   onSendCustomMessage: (text: string) => void;
+  onUpdateBooking: (
+    messageId: string,
+    updates: { time: string; note: string }
+  ) => void;
+  onToggleCancelBooking: (messageId: string) => void;
   isSplitLayout: boolean;
 }
 
@@ -66,6 +72,8 @@ export function VoiceStage({
   onToggleAmbience,
   onSelectPrompt,
   onSendCustomMessage,
+  onUpdateBooking,
+  onToggleCancelBooking,
   isSplitLayout,
 }: VoiceStageProps) {
   const [inputValue, setInputValue] = useState('');
@@ -310,6 +318,13 @@ export function VoiceStage({
                 >
                   {msg.text}
                 </div>
+                {isKai && msg.booking && (
+                  <BookingConfirmationCard
+                    booking={msg.booking}
+                    onUpdate={(updates) => onUpdateBooking(msg.id, updates)}
+                    onToggleCancel={() => onToggleCancelBooking(msg.id)}
+                  />
+                )}
               </div>
             );
           })}

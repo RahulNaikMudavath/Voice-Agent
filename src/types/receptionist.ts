@@ -4,12 +4,24 @@ export type ScenarioId = 'arrival' | 'cabana' | 'dining' | 'checkout';
 
 export type MessageSender = 'kai' | 'guest';
 
+export type BookingStatus = 'confirmed' | 'cancelled';
+
+export interface BookingCardData {
+  id: string;
+  title: string;
+  location: string;
+  time: string;
+  note?: string;
+  status: BookingStatus;
+}
+
 export interface ChatMessage {
   id: string;
   sender: MessageSender;
   time: string;
   text: string;
   isError?: boolean;
+  booking?: BookingCardData;
 }
 
 export interface QuickPrompt {
@@ -17,6 +29,7 @@ export interface QuickPrompt {
   label: string;
   reply: string;
   action: string;
+  booking?: Omit<BookingCardData, 'id' | 'status'>;
 }
 
 export interface Scenario {

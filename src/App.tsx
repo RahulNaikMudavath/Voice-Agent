@@ -4,7 +4,13 @@ import { Header } from './components/Header';
 import { ScenarioDock } from './components/ScenarioDock';
 import { VoiceStage, type StageState } from './components/VoiceStage';
 import { SCENARIOS } from './data/scenarios';
-import type { ChatMessage, QuickPrompt, RoleView, Scenario } from './types/receptionist';
+import type {
+  BookingCardData,
+  ChatMessage,
+  QuickPrompt,
+  RoleView,
+  Scenario,
+} from './types/receptionist';
 import {
   playActionConfirmChime,
   playHangupTone,
@@ -336,14 +342,28 @@ export default function App() {
   }, [stopListening, stopSpeech]);
 
   const appendMessage = useCallback(
-    (sender: 'kai' | 'guest', text: string, timeOffset = 0, isError = false) => {
+    (
+      sender: 'kai' | 'guest',
+      text: string,
+      timeOffset = 0,
+      isError = false,
+      booking?: Omit<BookingCardData, 'id' | 'status'>
+    ) => {
       msgCounterRef.current += 1;
+      const msgId = `${sender}-${Date.now()}-${msgCounterRef.current}`;
       const msg: ChatMessage = {
-        id: `${sender}-${Date.now()}-${msgCounterRef.current}`,
+        id: msgId,
         sender,
         time: formatTime(callSecondsRef.current + timeOffset),
         text,
         isError,
+        booking: booking
+          ? {
+              ...booking,
+              id: `booking-${msgId}`,
+              status: 'confirmed',
+            }
+          : undefined,
       };
       setMessages((prev) => [...prev, msg]);
       return msg;
@@ -372,7 +392,7 @@ export default function App() {
       appendMessage('guest', prompt.label);
 
       window.setTimeout(() => {
-        appendMessage('kai', prompt.reply, 1);
+        appendMessage('kai', prompt.reply, 1, false, prompt.booking);
         addFolioAction(prompt.action);
         speakText(prompt.reply);
       }, 450);
@@ -415,6 +435,7 @@ export default function App() {
         const data = (await res.json().catch(() => ({}))) as {
           reply?: string;
           action?: string;
+          booking?: Omit<BookingCardData, 'id' | 'status'>;
           latencyMs?: number;
           error?: string;
         };
@@ -425,7 +446,7 @@ export default function App() {
           );
         }
 
-        appendMessage('kai', data.reply, 1);
+        appendMessage('kai', data.reply, 1, false, data.booking);
         if (data.action) {
           addFolioAction(data.action);
         }
@@ -580,6 +601,58 @@ export default function App() {
     [speakText, stopListening, stopSpeech]
   );
 
+  const handleUpdateBooking = useCallback(
+    (messageId: string, updates: { time: string; note: string }) => {
+      let updatedTitle = '';
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId || !m.booking) return m;
+          updatedTitle = m.booking.title;
+          return {
+            ...m,
+            booking: {
+              ...m.booking,
+              time: updates.time,
+              note: updates.note || undefined,
+            },
+          };
+        })
+      );
+      if (updatedTitle) {
+        addFolioAction(`Updated ${updatedTitle} · ${updates.time}`);
+      }
+    },
+    [addFolioAction]
+  );
+
+  const handleToggleCancelBooking = useCallback(
+    (messageId: string) => {
+      let logText = '';
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId || !m.booking) return m;
+          const nextStatus =
+            m.booking.status === 'cancelled' ? 'confirmed' : 'cancelled';
+          logText =
+            nextStatus === 'cancelled'
+              ? `Cancelled ${m.booking.title}`
+              : `Restored ${m.booking.title} · ${m.booking.time}`;
+          return {
+            ...m,
+            booking: {
+              ...m.booking,
+              status: nextStatus,
+            },
+          };
+        })
+      );
+      if (logText) {
+        addFolioAction(logText);
+      }
+    },
+    [addFolioAction]
+  );
+
   const handleResetCall = useCallback(() => {
     endCall();
     setMessages(currentScenario.initialMessages);
@@ -634,6 +707,8 @@ export default function App() {
             onSendCustomMessage={(text) => {
               void handleSendCustomMessage(text);
             }}
+            onUpdateBooking={handleUpdateBooking}
+            onToggleCancelBooking={handleToggleCancelBooking}
             isSplitLayout={role === 'desk'}
           />
 
