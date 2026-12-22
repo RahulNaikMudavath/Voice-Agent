@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+@theme {
+  --color-success: #1F6B4E;
+  --color-on-success: #FFFFFF;
+  --color-warning: #A15C07;
+  --color-on-warning: #FFFFFF;
+
+  --color-light-primary: #7D2B0B;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #9C4221;
+  --color-light-on-primary-container: #FFCCBC;
+  --color-light-secondary: #1960A3;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #7DB6FF;
+  --color-light-on-secondary-container: #00477F;
+  --color-light-tertiary: #004D62;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-tertiary-container: #006681;
+  --color-light-on-tertiary-container: #9CE1FF;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+  --color-light-background: #FFF8F6;
+  --color-light-on-background: #231916;
+  --color-light-surface: #FFF8F6;
+  --color-light-surface-dim: #E9D6D1;
+  --color-light-surface-bright: #FFF8F6;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #FFF1ED;
+  --color-light-surface-container: #FDEAE4;
+  --color-light-surface-container-high: #F7E4DF;
+  --color-light-surface-container-highest: #F1DFD9;
+  --color-light-on-surface: #231916;
+  --color-light-surface-variant: #F9DCD3;
+  --color-light-on-surface-variant: #56423C;
+  --color-light-outline: #89726B;
+  --color-light-outline-variant: #DCC1B8;
+  --color-light-inverse-surface: #392E2A;
+  --color-light-inverse-on-surface: #FFEDE8;
+  --color-light-inverse-primary: #FFB59C;
+
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-headline: "Cormorant Garamond", Georgia, serif;
+  --font-title: "Lato", system-ui, sans-serif;
+  --font-body: "Lato", system-ui, sans-serif;
+  --font-label: "Lato", system-ui, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-light-surface);
+    color: var(--color-light-on-surface);
+    font-family: var(--font-body);
+  }
+}
+
+.text-headline-lg {
+  font-size: 34px;
+  line-height: 40px;
+  letter-spacing: -0.25px;
+  font-weight: 600;
+}
+
+.text-headline-md {
+  font-size: 26px;
+  line-height: 32px;
+  letter-spacing: 0px;
+  font-weight: 600;
+}
+
+.text-title-lg {
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: 0px;
+  font-weight: 700;
+}
+
+.text-title-md {
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0.1px;
+  font-weight: 700;
+}
+
+.text-body-md {
+  font-size: 14px;
+  line-height: 21px;
+  letter-spacing: 0.15px;
+  font-weight: 400;
+}
+
+.text-label-lg {
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.2px;
+  font-weight: 700;
+}
+
+.text-label-sm {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.3px;
+  font-weight: 700;
+}
+
+.text-mono-sm {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.2px;
+  font-weight: 500;
+}
+
+@keyframes voiceBarPulse {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.voice-bar {
+  transform-origin: center;
+  transition: transform 180ms ease-out, opacity 180ms ease-out;
+}
+
+.is-speaking .voice-bar {
+  animation: voiceBarPulse 0.85s ease-in-out infinite;
+}
+
+.is-speaking .voice-bar:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.is-speaking .voice-bar:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.is-speaking .voice-bar:nth-child(4) {
+  animation-delay: 0.08s;
+}
+.is-speaking .voice-bar:nth-child(5) {
+  animation-delay: 0.32s;
+}
+.is-speaking .voice-bar:nth-child(6) {
+  animation-delay: 0.18s;
+}
+.is-speaking .voice-bar:nth-child(7) {
+  animation-delay: 0.28s;
+}
+
+@keyframes messageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.message-enter {
+  animation: messageEnter 200ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-speaking .voice-bar {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+  .message-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

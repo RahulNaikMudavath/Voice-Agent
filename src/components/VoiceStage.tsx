@@ -1,0 +1,334 @@
+import { useEffect, useRef, useState } from 'react';
+import { Mic, MicOff, Phone, PhoneOff, Send } from 'lucide-react';
+import { KAI_AVATAR_URL } from '../data/scenarios';
+import type { ChatMessage, QuickPrompt } from '../types/receptionist';
+
+interface VoiceStageProps {
+  scenarioBadge: string;
+  messages: ChatMessage[];
+  prompts: QuickPrompt[];
+  isCallActive: boolean;
+  isSpeaking: boolean;
+  isMuted: boolean;
+  isListening: boolean;
+  isThinking: boolean;
+  callSeconds: number;
+  speechSupported: boolean;
+  micNotice: string | null;
+  onToggleCall: () => void;
+  onToggleMic: () => void;
+  onSelectPrompt: (prompt: QuickPrompt) => void;
+  onSendCustomMessage: (text: string) => void;
+  isSplitLayout: boolean;
+}
+
+function formatCallTime(secs: number): string {
+  const m = String(Math.floor(secs / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+export function VoiceStage({
+  scenarioBadge,
+  messages,
+  prompts,
+  isCallActive,
+  isSpeaking,
+  isMuted,
+  isListening,
+  isThinking,
+  callSeconds,
+  speechSupported,
+  micNotice,
+  onToggleCall,
+  onToggleMic,
+  onSelectPrompt,
+  onSendCustomMessage,
+  isSplitLayout,
+}: VoiceStageProps) {
+  const [inputValue, setInputValue] = useState('');
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const feedRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (feedRef.current) {
+      feedRef.current.scrollTo({
+        top: feedRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  }, [messages, isThinking]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = inputValue.trim();
+    if (!trimmed || isThinking) return;
+    setInputValue('');
+    onSendCustomMessage(trimmed);
+  };
+
+  const statusText = isListening
+    ? `Listening · ${formatCallTime(callSeconds)}`
+    : isCallActive
+      ? `Connected · ${formatCallTime(callSeconds)}`
+      : 'Ready · 00:00';
+
+  const statusDotColor = isListening
+    ? 'bg-light-secondary'
+    : isCallActive
+      ? 'bg-success'
+      : 'bg-success';
+
+  const waveformActive = isSpeaking || isListening;
+
+  return (
+    <section
+      id="voice-stage-col"
+      className={
+        isSplitLayout
+          ? 'w-full lg:col-span-7 flex flex-col gap-gutter-md'
+          : 'w-full max-w-3xl mx-auto flex flex-col gap-gutter-md'
+      }
+    >
+      <article className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-sm flex flex-col gap-gutter-lg">
+        {/* Voice Agent Header & Visualizer */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
+          <div className="flex items-center gap-gutter-md min-w-0">
+            <div className="relative shrink-0 w-16 h-16">
+              {!avatarFailed ? (
+                <div className="w-16 h-16 rounded-full overflow-hidden border border-light-outline-variant bg-light-surface-container">
+                  <img
+                    src={KAI_AVATAR_URL}
+                    alt="Kai, Kaimana Beach Resort AI Receptionist"
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="w-full h-full object-cover object-[50%_26%] scale-[1.5] origin-[50%_26%]"
+                  />
+                </div>
+              ) : (
+                <div className="w-16 h-16 rounded-full border border-light-outline-variant bg-light-surface-container text-light-primary flex items-center justify-center font-headline text-2xl font-semibold">
+                  K
+                </div>
+              )}
+              <span
+                className={`absolute bottom-0 right-0 w-4 h-4 rounded-full ${statusDotColor} border-2 border-light-surface-container-lowest`}
+                aria-hidden="true"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1 min-w-0">
+              <h1 className="font-display text-headline-lg text-light-on-surface leading-tight text-balance">
+                Kai · Resort Receptionist
+              </h1>
+              <div className="flex items-center gap-gutter-sm flex-wrap">
+                <span
+                  id="call-status-pill"
+                  className="inline-flex items-center gap-1.5 px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-mono text-mono-sm tabular-nums whitespace-nowrap"
+                >
+                  {statusText}
+                </span>
+                <span
+                  id="scenario-badge"
+                  className="font-label text-label-sm text-light-primary whitespace-nowrap"
+                >
+                  {scenarioBadge}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Voice Waveform + Call Controls */}
+          <div className="flex items-center gap-gutter-md shrink-0">
+            <div
+              id="waveform-bars"
+              className={`flex items-center gap-1 h-8 px-gutter-sm ${
+                waveformActive ? 'is-speaking' : ''
+              }`}
+              aria-hidden="true"
+            >
+              <span className="voice-bar w-1 h-6 rounded-full bg-light-secondary" />
+              <span className="voice-bar w-1 h-8 rounded-full bg-light-secondary" />
+              <span className="voice-bar w-1 h-5 rounded-full bg-light-secondary" />
+              <span className="voice-bar w-1 h-8 rounded-full bg-light-primary" />
+              <span className="voice-bar w-1 h-6 rounded-full bg-light-secondary" />
+              <span className="voice-bar w-1 h-7 rounded-full bg-light-secondary" />
+              <span className="voice-bar w-1 h-4 rounded-full bg-light-secondary" />
+            </div>
+
+            <div className="flex items-center gap-gutter-sm">
+              <button
+                id="btn-mic-mute"
+                type="button"
+                aria-label={
+                  speechSupported
+                    ? isListening
+                      ? 'Stop voice input'
+                      : isMuted
+                        ? 'Unmute microphone and speak'
+                        : 'Speak to Kai'
+                    : 'Toggle microphone'
+                }
+                aria-pressed={isMuted || isListening}
+                onClick={onToggleMic}
+                title={
+                  speechSupported
+                    ? isListening
+                      ? 'Listening… click to stop'
+                      : 'Click to speak a request'
+                    : isMuted
+                      ? 'Unmute microphone'
+                      : 'Mute microphone'
+                }
+                className={`inline-flex items-center justify-center w-11 h-11 rounded-full border transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 ${
+                  isListening
+                    ? 'bg-light-secondary text-light-on-secondary border-light-secondary'
+                    : isMuted
+                      ? 'bg-light-surface-container text-light-error border-light-outline-variant'
+                      : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:bg-light-surface-container'
+                }`}
+              >
+                {isMuted && !isListening ? (
+                  <MicOff className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Mic className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                id="btn-call-toggle"
+                type="button"
+                onClick={onToggleCall}
+                className={`shrink-0 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full font-body text-label-lg whitespace-nowrap transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 ${
+                  isCallActive
+                    ? 'bg-light-error text-light-on-error hover:opacity-90'
+                    : 'bg-light-primary text-light-on-primary hover:bg-light-primary-container'
+                }`}
+              >
+                {isCallActive ? (
+                  <PhoneOff className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Phone className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
+                )}
+                <span>{isCallActive ? 'End Call' : 'Start Call'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Live Transcript Feed */}
+        <div
+          id="transcript-feed"
+          ref={feedRef}
+          className="flex flex-col gap-gutter-md min-h-[260px] max-h-[340px] overflow-y-auto pr-gutter-xs"
+          aria-live="polite"
+        >
+          {messages.map((msg) => {
+            const isKai = msg.sender === 'kai';
+            return (
+              <div
+                key={msg.id}
+                className={`message-enter flex flex-col gap-gutter-xs max-w-[85%] ${
+                  isKai ? 'items-start' : 'items-end self-end'
+                }`}
+              >
+                <div className="flex items-center gap-gutter-xs">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    {isKai ? 'Kai · AI Receptionist' : 'Guest'}
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+                    {msg.time}
+                  </span>
+                </div>
+                <div
+                  className={
+                    msg.isError
+                      ? 'rounded-lg bg-light-error-container border border-light-error/30 px-gutter-md py-3 text-light-on-error-container font-body text-body-md text-pretty'
+                      : isKai
+                        ? 'rounded-lg bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-3 text-light-on-surface font-body text-body-md text-pretty'
+                        : 'rounded-lg bg-light-primary text-light-on-primary px-gutter-md py-3 font-body text-body-md text-pretty'
+                  }
+                >
+                  {msg.text}
+                </div>
+              </div>
+            );
+          })}
+
+          {isThinking && (
+            <div className="message-enter flex flex-col items-start gap-gutter-xs max-w-[85%]">
+              <div className="flex items-center gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  Kai · AI Receptionist
+                </span>
+              </div>
+              <div className="rounded-lg bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-3 text-light-on-surface-variant font-body text-body-md">
+                Checking with the resort desk…
+              </div>
+            </div>
+          )}
+        </div>
+
+        {micNotice && (
+          <div
+            role="status"
+            className="text-body-md text-light-secondary bg-light-surface-container-low border border-light-outline-variant rounded-md px-gutter-md py-2"
+          >
+            {micNotice}
+          </div>
+        )}
+
+        {/* Quick Guest Prompts & Custom Input */}
+        <div className="flex flex-col gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
+          <div className="flex flex-col gap-1.5">
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              Try saying as a guest:
+            </span>
+            <div
+              id="quick-prompts-row"
+              className="flex flex-wrap items-center gap-gutter-sm"
+            >
+              {prompts.map((prompt) => (
+                <button
+                  key={prompt.id}
+                  type="button"
+                  disabled={isThinking}
+                  onClick={() => onSelectPrompt(prompt)}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 text-left"
+                >
+                  <span>{prompt.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <form
+            id="custom-utterance-form"
+            onSubmit={handleSubmit}
+            className="flex items-center gap-gutter-sm"
+          >
+            <label htmlFor="custom-utterance-input" className="sr-only">
+              Speak or type a guest request
+            </label>
+            <input
+              id="custom-utterance-input"
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              disabled={isThinking}
+              placeholder="Ask Kai anything—e.g. What time is breakfast or can I book a massage?"
+              className="flex-1 min-w-0 rounded-full bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={isThinking || !inputValue.trim()}
+              className="inline-flex items-center justify-center gap-1.5 px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-body text-label-lg whitespace-nowrap shrink-0 hover:bg-light-primary-container transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2"
+            >
+              <Send className="w-[18px] h-[18px]" strokeWidth={2} aria-hidden="true" />
+              <span>Send</span>
+            </button>
+          </form>
+        </div>
+      </article>
+    </section>
+  );
+}

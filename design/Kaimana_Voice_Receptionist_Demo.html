@@ -1,0 +1,858 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kaimana Voice Receptionist Demo — Kaimana Beach Resort</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="f3c7a3a29ea2584e===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#1F6B4E',
+        'on-success': '#FFFFFF',
+        'warning': '#A15C07',
+        'on-warning': '#FFFFFF',
+        'light-primary': '#7D2B0B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#9C4221',
+        'light-on-primary-container': '#FFCCBC',
+        'light-secondary': '#1960A3',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#7DB6FF',
+        'light-on-secondary-container': '#00477F',
+        'light-tertiary': '#004D62',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#006681',
+        'light-on-tertiary-container': '#9CE1FF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F6',
+        'light-on-background': '#231916',
+        'light-surface': '#FFF8F6',
+        'light-surface-dim': '#E9D6D1',
+        'light-surface-bright': '#FFF8F6',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF1ED',
+        'light-surface-container': '#FDEAE4',
+        'light-surface-container-high': '#F7E4DF',
+        'light-surface-container-highest': '#F1DFD9',
+        'light-on-surface': '#231916',
+        'light-surface-variant': '#F9DCD3',
+        'light-on-surface-variant': '#56423C',
+        'light-outline': '#89726B',
+        'light-outline-variant': '#DCC1B8',
+        'light-inverse-surface': '#392E2A',
+        'light-inverse-on-surface': '#FFEDE8',
+        'light-inverse-primary': '#FFB59C',
+        'dark-primary': '#FFB59C',
+        'dark-on-primary': '#5C1900',
+        'dark-primary-container': '#9C4221',
+        'dark-on-primary-container': '#FFCCBC',
+        'dark-secondary': '#A2C9FF',
+        'dark-on-secondary': '#00315C',
+        'dark-secondary-container': '#015699',
+        'dark-on-secondary-container': '#A8CCFF',
+        'dark-tertiary': '#87D0EF',
+        'dark-on-tertiary': '#003545',
+        'dark-tertiary-container': '#006681',
+        'dark-on-tertiary-container': '#9CE1FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#1A110E',
+        'dark-on-background': '#F1DFD9',
+        'dark-surface': '#1A110E',
+        'dark-surface-dim': '#1A110E',
+        'dark-surface-bright': '#423733',
+        'dark-surface-container-lowest': '#150C09',
+        'dark-surface-container-low': '#231916',
+        'dark-surface-container': '#271D1A',
+        'dark-surface-container-high': '#322824',
+        'dark-surface-container-highest': '#3E322F',
+        'dark-on-surface': '#F1DFD9',
+        'dark-surface-variant': '#56423C',
+        'dark-on-surface-variant': '#DCC1B8',
+        'dark-outline': '#A48B84',
+        'dark-outline-variant': '#56423C',
+        'dark-inverse-surface': '#F1DFD9',
+        'dark-inverse-on-surface': '#392E2A',
+        'dark-inverse-primary': '#9D4322',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Cormorant Garamond"', 'sans-serif'],
+        'headline': ['"Cormorant Garamond"', 'sans-serif'],
+        'title': ['"Lato"', 'sans-serif'],
+        'body': ['"Lato"', 'sans-serif'],
+        'label': ['"Lato"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-md': ['26px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0.15px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '260ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    @keyframes voiceBarPulse {
+      0%, 100% { transform: scaleY(0.28); opacity: 0.55; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+    .voice-bar {
+      transform-origin: center;
+      transition: transform 180ms ease-out, opacity 180ms ease-out;
+    }
+    .is-speaking .voice-bar {
+      animation: voiceBarPulse 0.85s ease-in-out infinite;
+    }
+    .is-speaking .voice-bar:nth-child(2) { animation-delay: 0.12s; }
+    .is-speaking .voice-bar:nth-child(3) { animation-delay: 0.24s; }
+    .is-speaking .voice-bar:nth-child(4) { animation-delay: 0.08s; }
+    .is-speaking .voice-bar:nth-child(5) { animation-delay: 0.32s; }
+    .is-speaking .voice-bar:nth-child(6) { animation-delay: 0.18s; }
+    .is-speaking .voice-bar:nth-child(7) { animation-delay: 0.28s; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .is-speaking .voice-bar { animation: none; transform: scaleY(0.7); }
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+
+  <div class="min-h-screen flex flex-col">
+    <!-- Top Resort Studio Bar -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant px-gutter-lg py-gutter-md">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">concierge</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-headline text-headline-md text-light-on-surface leading-none" data-design-text-token="headline-md">Kaimana Beach Resort</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">AI Voice Receptionist Demo</span>
+          </div>
+        </div>
+
+        <!-- Role-Toggleable Demo Switcher & Voice Audio Toggle -->
+        <div class="flex items-center gap-gutter-md flex-wrap">
+          <div class="inline-flex items-center p-1 rounded-full bg-light-surface-container-low border border-light-outline-variant" role="group" aria-label="Demo perspective">
+            <button id="btn-role-guest" data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person</span>
+              <span data-design-text-token="label-sm">Guest View</span>
+            </button>
+            <button id="btn-role-desk" data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-transparent text-light-on-surface-variant font-label text-label-sm hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">desk</span>
+              <span data-design-text-token="label-sm">Front Desk View</span>
+            </button>
+          </div>
+
+          <button id="btn-audio-toggle" data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" aria-pressed="true" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change">
+            <span id="icon-audio-toggle" class="material-symbols-outlined text-[16px] text-light-secondary" aria-hidden="true">volume_up</span>
+            <span id="label-audio-toggle" data-design-text-token="label-sm">Voice On</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Studio Content -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Adaptive Grid: Centered Voice Stage in Guest View, Split Studio in Front Desk View -->
+      <div id="studio-grid" class="grid grid-cols-1 gap-gutter-lg items-start">
+
+        <!-- Centered Voice Stage + Live Transcript -->
+        <section id="voice-stage-col" class="w-full max-w-3xl mx-auto flex flex-col gap-gutter-md">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg shadow-sm flex flex-col gap-gutter-lg">
+            <!-- Voice Agent Header & Visualizer -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
+              <div class="flex items-center gap-gutter-md">
+                <div class="relative shrink-0">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrAaWsgjlnb_wb1MA8qIoDvDN8JRjP9KIugfkpD0iUEpgt5XJsgKH-BiDejmP-5RYxa0MEtHn6O8dNJZO-IibZzjKZbquF4gtdGMn7b6ODxynw76tESN5-83LC2OcHFkKxkBQft9DnXpNDvsPuF1c-NxEWatmqq3xjkHFSrqQMjZvyYIa5Bva2DWXQUM5JeJCAGC1tPsRiKCcD9CG2gpqm2NE_7Ckqjd7ePLM5GFNxg2kSZb47GV5H1l3Sm5Fte2" alt="Kai, Kaimana Beach Resort AI Receptionist" class="w-16 h-16 rounded-full object-cover border border-light-outline-variant" data-stitch-original-src="d9438e8a96e5e27c===../../images/kai_concierge_avatar.jpg">
+                  <span id="status-dot" class="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-success border-2 border-light-surface-container-lowest"></span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <div class="flex items-center gap-gutter-sm flex-wrap">
+                    <h1 class="font-display text-headline-lg text-light-on-surface leading-tight" data-design-text-token="headline-lg">Kai · Resort Receptionist</h1>
+                  </div>
+                  <div class="flex items-center gap-gutter-sm">
+                    <span id="call-status-pill" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">
+                      Ready · 00:00
+                    </span>
+                    <span id="scenario-badge" class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">Villa Arrival</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Live Voice Waveform + Call Controls -->
+              <div class="flex items-center gap-gutter-md">
+                <div id="waveform-bars" class="flex items-center gap-1 h-8 px-gutter-sm" aria-hidden="true">
+                  <span class="voice-bar w-1 h-6 rounded-full bg-light-secondary"></span>
+                  <span class="voice-bar w-1 h-8 rounded-full bg-light-secondary"></span>
+                  <span class="voice-bar w-1 h-5 rounded-full bg-light-secondary"></span>
+                  <span class="voice-bar w-1 h-8 rounded-full bg-light-primary"></span>
+                  <span class="voice-bar w-1 h-6 rounded-full bg-light-secondary"></span>
+                  <span class="voice-bar w-1 h-7 rounded-full bg-light-secondary"></span>
+                  <span class="voice-bar w-1 h-4 rounded-full bg-light-secondary"></span>
+                </div>
+
+                <div class="flex items-center gap-gutter-sm">
+                  <button id="btn-mic-mute" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle microphone" aria-pressed="false" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2">
+                    <span id="icon-mic-mute" class="material-symbols-outlined text-[20px]" aria-hidden="true">mic</span>
+                  </button>
+
+                  <button id="btn-call-toggle" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="shrink-0 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2">
+                    <span id="icon-call-toggle" class="material-symbols-outlined text-[20px]" aria-hidden="true">call</span>
+                    <span id="label-call-toggle" data-design-text-token="label-lg">Start Call</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Transcript Feed -->
+            <div id="transcript-feed" class="flex flex-col gap-gutter-md min-h-[260px] max-h-[340px] overflow-y-auto pr-gutter-xs" aria-live="polite">
+              <!-- Populated by script -->
+            </div>
+
+            <!-- Quick Guest Prompts & Custom Input -->
+            <div class="flex flex-col gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Try saying as a guest:</span>
+                <div id="quick-prompts-row" class="flex flex-wrap items-center gap-gutter-sm">
+                  <!-- Populated by script -->
+                </div>
+              </div>
+
+              <form id="custom-utterance-form" class="flex items-center gap-gutter-sm">
+                <label for="custom-utterance-input" class="sr-only">Speak or type a guest request</label>
+                <input id="custom-utterance-input" type="text" placeholder="Ask Kai anything—e.g. What time is breakfast or can I book a massage?" class="flex-1 rounded-full bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-light-primary">
+                <button type="submit" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-body text-label-lg hover:bg-light-primary-container transition-colors duration-state-change ease-state-change shrink-0">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+                  <span data-design-text-token="label-lg">Send</span>
+                </button>
+              </form>
+            </div>
+          </article>
+        </section>
+
+        <!-- Front Desk Live Folio & PMS Context Panel (Visible in Front Desk View) -->
+        <aside id="front-desk-panel" hidden class="lg:col-span-5 flex flex-col gap-gutter-md">
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface-container-low border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">Live Front Desk Folio</span>
+                <h2 id="folio-guest-name" class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Elena Vance · Villa 14</h2>
+              </div>
+              <span class="px-gutter-sm py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">290ms · 99%</span>
+            </header>
+
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDQboENIg62_TB_cuVc6-op-Xq6y43EPfJ9ZZvBvXfFyGzTqlX658vYiyyPayIlHfyfK2Y8k4C4_F-Q-WfUBP86wDDsQmHaTODMcdlWx47jfnJQWk652Z02g2094V6AVWMx5iNVcgl8OxJT8smvxBU90w5lxmyqIAYNcN5i10YdUo2j7WTBGh1kMH6e4oXQSHV084sgwmeR9qsuU37aDzy2DYPMVcMjMG4dBFmyUA3d-2KJqtSomxMFSQNsk1rfAw" alt="Oceanfront Villa 14 at Kaimana Beach Resort" class="w-full h-36 object-cover rounded-md border border-light-outline-variant" data-stitch-original-src="a0b5c15c1445ba2b===../../images/kaimana_villa_preview.jpg">
+
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Stay Dates</span>
+                <span id="folio-dates" class="font-body text-body-md text-light-on-surface tabular-nums" data-design-text-token="body-md">Dec 22 – Dec 26</span>
+              </div>
+              <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Suite Status</span>
+                <span id="folio-status" class="font-label text-label-lg text-success" data-design-text-token="label-lg">Inspected · Ready</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">AI Receptionist Actions</span>
+              <ul id="folio-actions-list" class="flex flex-col gap-gutter-xs">
+                <!-- Populated by script -->
+              </ul>
+            </div>
+
+            <footer class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+              <span class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Synced with Resort PMS</span>
+              <button id="btn-reset-demo" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-body text-label-sm hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">refresh</span>
+                <span data-design-text-token="label-sm">Reset Call</span>
+              </button>
+            </footer>
+          </article>
+        </aside>
+      </div>
+
+      <!-- Bottom Scenario Dock -->
+      <section aria-label="Receptionist demo scenarios" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between gap-gutter-md">
+          <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Choose a Receptionist Scenario</h2>
+          <span class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Click any scenario to load its call flow</span>
+        </div>
+
+        <div id="scenario-dock" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+          <!-- Populated by script -->
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const SCENARIOS = [
+        {
+          id: 'arrival',
+          title: 'Early Check-In',
+          subtitle: 'Pre-arrival greeting, luggage hold, and suite readiness.',
+          icon: 'luggage',
+          guestName: 'Elena Vance · Villa 14',
+          dates: 'Dec 22 – Dec 26',
+          status: 'Inspected · Ready',
+          actions: [
+            'Verified Oceanfront Villa 14 readiness for 11:30 AM',
+            'Assigned luggage hold tag #408 at bell desk'
+          ],
+          initialMessages: [
+            {
+              sender: 'kai',
+              time: '00:02',
+              text: 'Aloha and welcome to Kaimana Beach Resort! I’m Kai at the front desk. How may I assist with your arrival today?'
+            }
+          ],
+          prompts: [
+            {
+              label: 'Can we check in early at 11:30 AM?',
+              reply: 'I’ve just checked Oceanfront Villa 14 for you, Ms. Vance—it’s freshly inspected and ready now. We’ll have chilled hibiscus tea waiting when you arrive.',
+              action: 'Early check-in confirmed for 11:30 AM'
+            },
+            {
+              label: 'Please hold our bags until sunset.',
+              reply: 'Of course. I’ve logged a complimentary bell-desk hold under tag #408 and sent your digital key to your phone for whenever you’re ready.',
+              action: 'Digital mobile key dispatched via SMS'
+            }
+          ]
+        },
+        {
+          id: 'cabana',
+          title: 'Cabana & Snorkel',
+          subtitle: 'South Cove cabana, reef gear, and towel service.',
+          icon: 'beach_access',
+          guestName: 'Marcus Chen · Villa 08',
+          dates: 'Dec 21 – Dec 25',
+          status: 'In-House Guest',
+          actions: [
+            'Checked South Cove cabana availability for tomorrow',
+            'Confirmed 2 sets of reef-safe snorkel gear'
+          ],
+          initialMessages: [
+            {
+              sender: 'kai',
+              time: '00:02',
+              text: 'Good morning, Mr. Chen! Kai here at the Kaimana concierge desk. Would you like to reserve a beachfront cabana or water activity today?'
+            }
+          ],
+          prompts: [
+            {
+              label: 'Book a South Cove cabana for tomorrow at 10 AM.',
+              reply: 'I’ve reserved Cabana 3 at South Cove for 10:00 AM tomorrow, complete with chilled towels and two sets of snorkel gear.',
+              action: 'Reserved South Cove Cabana #3 · 10:00 AM'
+            },
+            {
+              label: 'Can you add fresh pineapple & sparkling water?',
+              reply: 'Done—I’ve added a tropical fruit platter and chilled sparkling water to your cabana setup, billed to Villa 08.',
+              action: 'Added refreshment tray to Villa 08 folio'
+            }
+          ]
+        },
+        {
+          id: 'dining',
+          title: 'Sunset Dining',
+          subtitle: 'Private terrace dinner, dietary note, and wine pairing.',
+          icon: 'restaurant',
+          guestName: 'Sofia Alvarez · Villa 21',
+          dates: 'Dec 20 – Dec 24',
+          status: 'VIP Anniversary',
+          actions: [
+            'Opened private dining kitchen ticket for 6:30 PM',
+            'Flagged shellfish allergy on guest profile'
+          ],
+          initialMessages: [
+            {
+              sender: 'kai',
+              time: '00:02',
+              text: 'Good afternoon, Ms. Alvarez. Kai speaking from Kaimana Guest Services. Are you planning dinner on your terrace this evening?'
+            }
+          ],
+          prompts: [
+            {
+              label: 'Set up sunset dinner for two at 6:30 PM.',
+              reply: 'Lovely choice—sunset is at 6:18 PM tonight. I’ve scheduled private terrace service for 6:30 PM at Villa 21 with your shellfish allergy noted for the chef.',
+              action: 'Scheduled In-Villa Dining · 6:30 PM'
+            },
+            {
+              label: 'Recommend a crisp white wine pairing.',
+              reply: 'Our sommelier recommends the chilled Marlborough Sauvignon Blanc—I’ll have a bottle decanted and brought up 15 minutes before dinner.',
+              action: 'Sommelier pairing added to dining order'
+            }
+          ]
+        },
+        {
+          id: 'checkout',
+          title: 'Late Departure',
+          subtitle: '4:00 PM checkout extension and airport transfer.',
+          icon: 'flight_takeoff',
+          guestName: 'David Park · Villa 05',
+          dates: 'Dec 18 – Dec 22',
+          status: 'Departing Today',
+          actions: [
+            'Reviewed evening flight schedule (7:45 PM)',
+            'Verified Departure Lounge shower suite opening'
+          ],
+          initialMessages: [
+            {
+              sender: 'kai',
+              time: '00:02',
+              text: 'Aloha, Mr. Park. Kai here at reception. I see your flight departs tonight—how can I make your final afternoon effortless?'
+            }
+          ],
+          prompts: [
+            {
+              label: 'Can we extend checkout until 4:00 PM?',
+              reply: 'I’ve extended your checkout for Villa 05 to 2:00 PM complimentary, and reserved our private Departure Lounge shower suite for you from 2:00 PM to 4:30 PM.',
+              action: 'Extended checkout to 2:00 PM + Lounge reserved'
+            },
+            {
+              label: 'Book our private SUV to the airport at 5:00 PM.',
+              reply: 'Your private SUV transfer is confirmed for 5:00 PM at the main porte-cochère, and I’ve emailed your itemized resort folio.',
+              action: 'Airport SUV transfer booked · 5:00 PM'
+            }
+          ]
+        }
+      ];
+
+      let currentScenario = SCENARIOS[0];
+      let currentRole = 'guest';
+      let isCallActive = false;
+      let isMuted = false;
+      let isAudioEnabled = true;
+      let callSeconds = 0;
+      let callTimer = null;
+      let messages = [...currentScenario.initialMessages];
+      let folioActions = [...currentScenario.actions];
+
+      const studioGrid = document.getElementById('studio-grid');
+      const voiceStageCol = document.getElementById('voice-stage-col');
+      const frontDeskPanel = document.getElementById('front-desk-panel');
+      const btnRoleGuest = document.getElementById('btn-role-guest');
+      const btnRoleDesk = document.getElementById('btn-role-desk');
+      const btnAudioToggle = document.getElementById('btn-audio-toggle');
+      const iconAudioToggle = document.getElementById('icon-audio-toggle');
+      const labelAudioToggle = document.getElementById('label-audio-toggle');
+      const btnCallToggle = document.getElementById('btn-call-toggle');
+      const iconCallToggle = document.getElementById('icon-call-toggle');
+      const labelCallToggle = document.getElementById('label-call-toggle');
+      const btnMicMute = document.getElementById('btn-mic-mute');
+      const iconMicMute = document.getElementById('icon-mic-mute');
+      const btnResetDemo = document.getElementById('btn-reset-demo');
+      const waveformBars = document.getElementById('waveform-bars');
+      const callStatusPill = document.getElementById('call-status-pill');
+      const scenarioBadge = document.getElementById('scenario-badge');
+      const transcriptFeed = document.getElementById('transcript-feed');
+      const quickPromptsRow = document.getElementById('quick-prompts-row');
+      const customForm = document.getElementById('custom-utterance-form');
+      const customInput = document.getElementById('custom-utterance-input');
+      const scenarioDock = document.getElementById('scenario-dock');
+
+      const folioGuestName = document.getElementById('folio-guest-name');
+      const folioDates = document.getElementById('folio-dates');
+      const folioStatus = document.getElementById('folio-status');
+      const folioActionsList = document.getElementById('folio-actions-list');
+
+      function formatTime(secs) {
+        const m = String(Math.floor(secs / 60)).padStart(2, '0');
+        const s = String(secs % 60).padStart(2, '0');
+        return m + ':' + s;
+      }
+
+      function speakText(text) {
+        if (!isAudioEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.rate = 0.98;
+          utterance.pitch = 1.0;
+          waveformBars.classList.add('is-speaking');
+          utterance.onend = function () {
+            if (!isCallActive) waveformBars.classList.remove('is-speaking');
+          };
+          window.speechSynthesis.speak(utterance);
+        } catch (e) {
+          // Graceful fallback in sandboxed environments
+        }
+      }
+
+      function pulseSpeakingBriefly() {
+        waveformBars.classList.add('is-speaking');
+        setTimeout(function () {
+          if (!isCallActive) waveformBars.classList.remove('is-speaking');
+        }, 2200);
+      }
+
+      function renderTranscript() {
+        transcriptFeed.innerHTML = '';
+        messages.forEach(function (msg) {
+          const isKai = msg.sender === 'kai';
+          const wrapper = document.createElement('div');
+          wrapper.className = isKai
+            ? 'flex flex-col items-start gap-gutter-xs max-w-[85%]'
+            : 'flex flex-col items-end gap-gutter-xs self-end max-w-[85%]';
+
+          const meta = document.createElement('div');
+          meta.className = 'flex items-center gap-gutter-xs';
+          meta.innerHTML =
+            '<span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">' +
+            (isKai ? 'Kai · AI Receptionist' : 'Guest') +
+            '</span>' +
+            '<span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">' +
+            msg.time +
+            '</span>';
+
+          const bubble = document.createElement('div');
+          bubble.className = isKai
+            ? 'rounded-lg bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-3 text-light-on-surface font-body text-body-md text-pretty'
+            : 'rounded-lg bg-light-primary text-light-on-primary px-gutter-md py-3 font-body text-body-md text-pretty';
+          bubble.setAttribute('data-design-text-token', 'body-md');
+          bubble.textContent = msg.text;
+
+          wrapper.appendChild(meta);
+          wrapper.appendChild(bubble);
+          transcriptFeed.appendChild(wrapper);
+        });
+        transcriptFeed.scrollTop = transcriptFeed.scrollHeight;
+      }
+
+      function renderPrompts() {
+        quickPromptsRow.innerHTML = '';
+        currentScenario.prompts.forEach(function (p) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('data-component-id', 'chip-action');
+          btn.setAttribute('data-component-type', 'chip');
+          btn.setAttribute('data-component-variant', 'action');
+          btn.className =
+            'inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change ease-state-change';
+          btn.innerHTML = '<span data-design-text-token="label-sm">' + p.label + '</span>';
+          btn.addEventListener('click', function () {
+            handleGuestTurn(p.label, p.reply, p.action);
+          });
+          quickPromptsRow.appendChild(btn);
+        });
+      }
+
+      function renderFolio() {
+        folioGuestName.textContent = currentScenario.guestName;
+        folioDates.textContent = currentScenario.dates;
+        folioStatus.textContent = currentScenario.status;
+        folioActionsList.innerHTML = '';
+        folioActions.forEach(function (act) {
+          const li = document.createElement('li');
+          li.className =
+            'flex items-center gap-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2';
+          li.innerHTML =
+            '<span class="material-symbols-outlined text-[18px] text-success shrink-0" aria-hidden="true">check_circle</span>' +
+            '<span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">' +
+            act +
+            '</span>';
+          folioActionsList.appendChild(li);
+        });
+      }
+
+      function renderScenarios() {
+        scenarioDock.innerHTML = '';
+        SCENARIOS.forEach(function (sc) {
+          const isActive = sc.id === currentScenario.id;
+          const card = document.createElement('div');
+          card.setAttribute('role', 'button');
+          card.setAttribute('tabindex', '0');
+          card.setAttribute('data-component-id', 'card-interactive-2');
+          card.setAttribute('data-component-type', 'card');
+          card.setAttribute('data-component-variant', 'interactive');
+          card.className = isActive
+            ? 'h-full rounded-lg bg-light-surface-container border-2 border-light-primary p-gutter-md cursor-pointer flex flex-col gap-gutter-xs transition-colors duration-state-change ease-state-change'
+            : 'h-full rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md hover:bg-light-surface-container-low cursor-pointer flex flex-col gap-gutter-xs transition-colors duration-state-change ease-state-change';
+
+          card.innerHTML =
+            '<header class="flex items-center justify-between gap-gutter-sm">' +
+            '<div class="flex items-center gap-gutter-sm">' +
+            '<span class="material-symbols-outlined text-[20px] text-light-primary" aria-hidden="true">' +
+            sc.icon +
+            '</span>' +
+            '<h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">' +
+            sc.title +
+            '</h3>' +
+            '</div>' +
+            '</header>' +
+            '<p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">' +
+            sc.subtitle +
+            '</p>';
+
+          function selectScenario() {
+            currentScenario = sc;
+            messages = [...sc.initialMessages];
+            folioActions = [...sc.actions];
+            scenarioBadge.textContent = sc.title.split('&')[0].trim();
+            renderScenarios();
+            renderTranscript();
+            renderPrompts();
+            renderFolio();
+            if (isCallActive) {
+              speakText(sc.initialMessages[0].text);
+            }
+          }
+
+          card.addEventListener('click', selectScenario);
+          card.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              selectScenario();
+            }
+          });
+          scenarioDock.appendChild(card);
+        });
+      }
+
+      function generateCustomReply(text) {
+        const lower = text.toLowerCase();
+        if (lower.includes('wifi') || lower.includes('wi-fi') || lower.includes('internet')) {
+          return {
+            reply: 'Our resort Wi-Fi network is Kaimana_Guest—no password is required, simply enter your villa number and last name.',
+            action: 'Shared Wi-Fi onboarding instructions'
+          };
+        }
+        if (lower.includes('breakfast') || lower.includes('dining') || lower.includes('restaurant')) {
+          return {
+            reply: 'Breakfast is served oceanfront at Lanai Terrace from 7:00 AM to 10:30 AM, or I can schedule in-villa dining whenever you prefer.',
+            action: 'Provided Lanai Terrace dining hours'
+          };
+        }
+        if (lower.includes('spa') || lower.includes('massage')) {
+          return {
+            reply: 'Our Oceanfront Spa has openings today at 2:30 PM and 4:15 PM for a 60-minute Lomilomi massage. Shall I reserve one for you?',
+            action: 'Checked Oceanfront Spa availability'
+          };
+        }
+        if (lower.includes('pool') || lower.includes('beach') || lower.includes('towel')) {
+          return {
+            reply: 'The infinity pool and South Cove beach club are open until 9:00 PM with complimentary chilled towels and sunscreen at the attendant stand.',
+            action: 'Shared pool & beach club hours'
+          };
+        }
+        return {
+          reply: 'I would be delighted to arrange that for you right away. I’ve noted your request on your villa folio and alerted our concierge team.',
+          action: 'Logged custom guest request to resort PMS'
+        };
+      }
+
+      function handleGuestTurn(guestText, presetReply, presetAction) {
+        if (!isCallActive) {
+          startCall(false);
+        }
+        const timestamp = formatTime(callSeconds);
+        messages.push({ sender: 'guest', time: timestamp, text: guestText });
+        renderTranscript();
+
+        const resolved = presetReply
+          ? { reply: presetReply, action: presetAction }
+          : generateCustomReply(guestText);
+
+        setTimeout(function () {
+          const replyTime = formatTime(callSeconds + 1);
+          messages.push({ sender: 'kai', time: replyTime, text: resolved.reply });
+          if (resolved.action && !folioActions.includes(resolved.action)) {
+            folioActions.unshift(resolved.action);
+            renderFolio();
+          }
+          renderTranscript();
+          pulseSpeakingBriefly();
+          speakText(resolved.reply);
+        }, 450);
+      }
+
+      function startCall(speakGreeting) {
+        isCallActive = true;
+        callSeconds = 2;
+        callStatusPill.textContent = 'Connected · ' + formatTime(callSeconds);
+        waveformBars.classList.add('is-speaking');
+        btnCallToggle.classList.remove('bg-light-primary', 'hover:bg-light-primary-container', 'text-light-on-primary');
+        btnCallToggle.classList.add('bg-light-error', 'text-light-on-error');
+        iconCallToggle.textContent = 'call_end';
+        labelCallToggle.textContent = 'End Call';
+
+        clearInterval(callTimer);
+        callTimer = setInterval(function () {
+          callSeconds += 1;
+          callStatusPill.textContent = 'Connected · ' + formatTime(callSeconds);
+        }, 1000);
+
+        if (speakGreeting !== false) {
+          speakText(currentScenario.initialMessages[0].text);
+        }
+      }
+
+      function endCall() {
+        isCallActive = false;
+        clearInterval(callTimer);
+        waveformBars.classList.remove('is-speaking');
+        callStatusPill.textContent = 'Ready · 00:00';
+        btnCallToggle.classList.remove('bg-light-error', 'text-light-on-error');
+        btnCallToggle.classList.add('bg-light-primary', 'hover:bg-light-primary-container', 'text-light-on-primary');
+        iconCallToggle.textContent = 'call';
+        labelCallToggle.textContent = 'Start Call';
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+      }
+
+      function setRole(role) {
+        currentRole = role;
+        if (role === 'desk') {
+          btnRoleDesk.setAttribute('aria-pressed', 'true');
+          btnRoleDesk.className =
+            'inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change';
+          btnRoleGuest.setAttribute('aria-pressed', 'false');
+          btnRoleGuest.className =
+            'inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-transparent text-light-on-surface-variant font-label text-label-sm hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+
+          studioGrid.classList.add('lg:grid-cols-12');
+          voiceStageCol.classList.remove('max-w-3xl', 'mx-auto');
+          voiceStageCol.classList.add('lg:col-span-7');
+          frontDeskPanel.hidden = false;
+        } else {
+          btnRoleGuest.setAttribute('aria-pressed', 'true');
+          btnRoleGuest.className =
+            'inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change ease-state-change';
+          btnRoleDesk.setAttribute('aria-pressed', 'false');
+          btnRoleDesk.className =
+            'inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-transparent text-light-on-surface-variant font-label text-label-sm hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+
+          studioGrid.classList.remove('lg:grid-cols-12');
+          voiceStageCol.classList.remove('lg:col-span-7');
+          voiceStageCol.classList.add('max-w-3xl', 'mx-auto');
+          frontDeskPanel.hidden = true;
+        }
+      }
+
+      btnRoleGuest.addEventListener('click', function () { setRole('guest'); });
+      btnRoleDesk.addEventListener('click', function () { setRole('desk'); });
+
+      btnAudioToggle.addEventListener('click', function () {
+        isAudioEnabled = !isAudioEnabled;
+        btnAudioToggle.setAttribute('aria-pressed', String(isAudioEnabled));
+        iconAudioToggle.textContent = isAudioEnabled ? 'volume_up' : 'volume_off';
+        labelAudioToggle.textContent = isAudioEnabled ? 'Voice On' : 'Voice Muted';
+        if (!isAudioEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+      });
+
+      btnMicMute.addEventListener('click', function () {
+        isMuted = !isMuted;
+        btnMicMute.setAttribute('aria-pressed', String(isMuted));
+        iconMicMute.textContent = isMuted ? 'mic_off' : 'mic';
+      });
+
+      btnCallToggle.addEventListener('click', function () {
+        if (isCallActive) {
+          endCall();
+        } else {
+          startCall(true);
+        }
+      });
+
+      btnResetDemo.addEventListener('click', function () {
+        endCall();
+        messages = [...currentScenario.initialMessages];
+        folioActions = [...currentScenario.actions];
+        renderTranscript();
+        renderFolio();
+      });
+
+      customForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const val = customInput.value.trim();
+        if (!val) return;
+        customInput.value = '';
+        handleGuestTurn(val);
+      });
+
+      // Initialize
+      renderScenarios();
+      renderTranscript();
+      renderPrompts();
+      renderFolio();
+    })();
+  </script>
+
+
+</body></html>
