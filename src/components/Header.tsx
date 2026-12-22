@@ -1,9 +1,12 @@
-import { BellRing, Building2, User, Volume2, VolumeX } from 'lucide-react';
-import type { RoleView } from '../types/receptionist';
+import { BellRing, Building2, Globe, User, Volume2, VolumeX } from 'lucide-react';
+import { SUPPORTED_LANGUAGES } from '../data/languages';
+import type { LanguageCode, RoleView } from '../types/receptionist';
 
 interface HeaderProps {
   role: RoleView;
   onRoleChange: (role: RoleView) => void;
+  languageCode: LanguageCode;
+  onLanguageChange: (code: LanguageCode) => void;
   isAudioEnabled: boolean;
   onToggleAudio: () => void;
 }
@@ -11,6 +14,8 @@ interface HeaderProps {
 export function Header({
   role,
   onRoleChange,
+  languageCode,
+  onLanguageChange,
   isAudioEnabled,
   onToggleAudio,
 }: HeaderProps) {
@@ -66,6 +71,33 @@ export function Header({
               <span>Front Desk View</span>
             </button>
           </div>
+
+          <label
+            htmlFor="select-language"
+            className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-150 ease-out focus-within:ring-2 focus-within:ring-light-primary focus-within:ring-offset-1"
+            title="Choose receptionist & voice language"
+          >
+            <Globe
+              className="w-4 h-4 text-light-primary shrink-0 ml-1"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+            <span className="sr-only">Call language</span>
+            <select
+              id="select-language"
+              value={languageCode}
+              onChange={(e) => onLanguageChange(e.target.value as LanguageCode)}
+              className="bg-transparent font-label text-label-sm text-light-on-surface pr-1.5 py-0.5 cursor-pointer focus:outline-none"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.code === 'en-US'
+                    ? lang.label
+                    : `${lang.nativeLabel} · ${lang.label}`}
+                </option>
+              ))}
+            </select>
+          </label>
 
           <button
             id="btn-audio-toggle"

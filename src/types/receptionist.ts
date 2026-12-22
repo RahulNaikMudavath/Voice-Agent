@@ -1,5 +1,16 @@
 export type RoleView = 'guest' | 'desk';
 
+export type LanguageCode =
+  | 'en-US'
+  | 'hi-IN'
+  | 'te-IN'
+  | 'kn-IN'
+  | 'es-ES'
+  | 'fr-FR'
+  | 'de-DE'
+  | 'ja-JP'
+  | 'ar-SA';
+
 export type ScenarioId = 'arrival' | 'cabana' | 'dining' | 'checkout';
 
 export type MessageSender = 'kai' | 'guest';

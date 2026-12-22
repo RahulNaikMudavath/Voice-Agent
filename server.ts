@@ -32,8 +32,14 @@ interface BookingSnapshot {
   status: 'confirmed' | 'cancelled';
 }
 
+interface LanguagePreference {
+  code?: string;
+  label?: string;
+}
+
 interface KaiRequestBody {
   message?: string;
+  language?: LanguagePreference;
   scenario?: {
     title?: string;
     guestName?: string;
@@ -65,6 +71,7 @@ interface KaiBookingMutationPayload {
 interface KaiAudioRequestBody {
   audioBase64?: string;
   mimeType?: string;
+  language?: LanguagePreference;
   scenario?: KaiRequestBody['scenario'];
   history?: ChatMessage[];
 }
@@ -140,8 +147,13 @@ const KAI_MUTATION_SCHEMA = {
   required: ['operation'],
 };
 
-function buildKaiSystemInstruction(scenario: KaiRequestBody['scenario'] = {}): string {
+function buildKaiSystemInstruction(
+  scenario: KaiRequestBody['scenario'] = {},
+  language?: LanguagePreference
+): string {
   const bookings = Array.isArray(scenario.bookings) ? scenario.bookings : [];
+  const preferredLangLabel = language?.label?.trim() || 'English';
+  const preferredLangCode = language?.code?.trim() || 'en-US';
 
   const bookingsSummary =
     bookings.length > 0
@@ -179,6 +191,9 @@ Resort Knowledge Base & Pricing (USD, use accurately when relevant):
 - Checkout: Standard 12:00 PM; complimentary extension ($0) to 2:00 PM when available, plus private Departure Lounge shower suite access.
 
 Style Guidelines:
+- Preferred Guest Language: ${preferredLangLabel} (${preferredLangCode}).
+- Always speak your "reply" naturally in ${preferredLangLabel} using warm luxury hospitality phrasing (native script for Hindi, Telugu, Kannada, Japanese, Arabic, etc.). If the guest speaks or switches to a different language mid-call, smoothly reply in the guest's language.
+- Keep "action", "suiteStatus", "booking.title", and "booking.location" concise in English so Front Desk PMS staff can read the folio uniformly regardless of the guest's language.
 - Speak naturally as a seasoned luxury hospitality receptionist on a live voice call.
 - Keep replies concise (1–2 crisp, warm sentences, under 45 words) so they sound effortless when read aloud.
 - Address the guest respectfully by last name if known from the Guest & Villa field.
@@ -322,7 +337,7 @@ async function startServer() {
 
       const scenario = body.scenario ?? {};
       const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
-      const systemInstruction = buildKaiSystemInstruction(scenario);
+      const systemInstruction = buildKaiSystemInstruction(scenario, body.language);
 
       const transcriptContext =
         history.length > 0
@@ -412,9 +427,9 @@ async function startServer() {
       const mimeType = normalizeAudioMimeType(body.mimeType);
       const scenario = body.scenario ?? {};
       const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
-      const systemInstruction = `${buildKaiSystemInstruction(scenario)}
+      const systemInstruction = `${buildKaiSystemInstruction(scenario, body.language)}
 - You are receiving the guest's actual spoken audio clip.
-- First transcribe accurately what the guest said into "transcript". If the audio is silent or unintelligible, set "transcript" to "" and politely ask the guest to repeat their request.`;
+- First transcribe accurately what the guest said into "transcript" in its original spoken language and script. If the audio is silent or unintelligible, set "transcript" to "" and politely ask the guest to repeat their request in their preferred language.`;
 
       const transcriptContext =
         history.length > 0

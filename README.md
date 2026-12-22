@@ -46,6 +46,7 @@ An interactive, full-stack **AI Voice Receptionist demo studio** for luxury hote
 ### Hospitality Audio & Visual Polish
 - **Synthesized Web Audio Sound Design:** Welcome chime, action confirmation tone, hang-up tone, and toggleable **Ocean Breeze** shoreline ambience (`src/utils/soundDesign.ts`).
 - **Four Pre-Built Guest Scenarios:** Instant switching between Arrival, Cabana & Snorkel, Sunset Dining, and Late Departure flows.
+- **Real-Time Multilingual Voice (9 Languages):** Switch instantly between **English**, **Hindi (`hi-IN`)**, **Telugu (`te-IN`)**, **Kannada (`kn-IN`)**, **Spanish (`es-ES`)**, **French (`fr-FR`)**, **German (`de-DE`)**, **Japanese (`ja-JP`)**, and **Arabic (`ar-SA`, RTL)** from the header picker. Updates speech recognition (`recognition.lang`), TTS voice selection, localized greetings, silence nudges, and Gemini replies while keeping Front Desk PMS entries cleanly readable in English.
 - **Reduced Motion Support:** Animations gracefully degrade under `prefers-reduced-motion: reduce`.
 
 ---
