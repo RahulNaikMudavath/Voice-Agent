@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FrontDeskPanel } from './components/FrontDeskPanel';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FrontDeskPanel, type SyncedBookingEntry } from './components/FrontDeskPanel';
 import { Header } from './components/Header';
 import { ScenarioDock } from './components/ScenarioDock';
 import { VoiceStage, type StageState } from './components/VoiceStage';
 import { SCENARIOS } from './data/scenarios';
 import type {
   BookingCardData,
+  BookingMutation,
   ChatMessage,
   QuickPrompt,
   RoleView,
   Scenario,
+  ScenarioId,
 } from './types/receptionist';
+
+interface ScenarioSessionState {
+  messages: ChatMessage[];
+  folioActions: string[];
+  suiteStatus: string;
+}
 import {
   playActionConfirmChime,
   playHangupTone,
@@ -82,9 +90,18 @@ export default function App() {
     SCENARIOS[0].initialMessages
   );
   const [folioActions, setFolioActions] = useState<string[]>(SCENARIOS[0].actions);
+  const [suiteStatus, setSuiteStatus] = useState<string>(SCENARIOS[0].status);
+  const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
+  const [highlightTick, setHighlightTick] = useState(0);
+  const [statusPulseKey, setStatusPulseKey] = useState(0);
+  const [folioPulseKey, setFolioPulseKey] = useState(0);
   const [latencyLabel, setLatencyLabel] = useState('Ready · Live');
   const [micNotice, setMicNotice] = useState<string | null>(null);
   const [interimTranscript, setInterimTranscript] = useState('');
+
+  const scenarioSessionsRef = useRef<Partial<Record<ScenarioId, ScenarioSessionState>>>({});
+  const highlightClearTimerRef = useRef<number | null>(null);
+  const prevFolioTotalRef = useRef<number>(0);
 
   const callSecondsRef = useRef(0);
   const timerRef = useRef<number | null>(null);
@@ -563,8 +580,127 @@ export default function App() {
     setMicNotice(null);
   }, [clearTurnTimers, stopListening, stopSpeech]);
 
+  const syncedBookings = useMemo<SyncedBookingEntry[]>(() => {
+    const entries: SyncedBookingEntry[] = [];
+    for (const msg of messages) {
+      if (msg.sender === 'kai' && msg.booking) {
+        entries.push({ messageId: msg.id, booking: msg.booking });
+      }
+    }
+    return entries;
+  }, [messages]);
+
+  const folioTotal = useMemo(
+    () =>
+      syncedBookings.reduce((sum, entry) => {
+        if (entry.booking.status !== 'confirmed') return sum;
+        return sum + (typeof entry.booking.price === 'number' ? entry.booking.price : 0);
+      }, 0),
+    [syncedBookings]
+  );
+
+  // Save current scenario state so switching guests preserves active bookings & transcripts
+  useEffect(() => {
+    scenarioSessionsRef.current[currentScenario.id] = {
+      messages,
+      folioActions,
+      suiteStatus,
+    };
+  }, [currentScenario.id, folioActions, messages, suiteStatus]);
+
+  // Pulse the Folio Balance card whenever the confirmed total changes
+  useEffect(() => {
+    if (prevFolioTotalRef.current !== folioTotal) {
+      prevFolioTotalRef.current = folioTotal;
+      setFolioPulseKey((k) => k + 1);
+    }
+  }, [folioTotal]);
+
+  const triggerBookingHighlight = useCallback((bookingId: string) => {
+    setHighlightedBookingId(bookingId);
+    setHighlightTick((t) => t + 1);
+    if (highlightClearTimerRef.current !== null) {
+      window.clearTimeout(highlightClearTimerRef.current);
+    }
+    highlightClearTimerRef.current = window.setTimeout(() => {
+      setHighlightedBookingId(null);
+      highlightClearTimerRef.current = null;
+    }, 1250);
+  }, []);
+
+  const updateSuiteStatus = useCallback((nextStatus?: string) => {
+    const clean = nextStatus?.trim();
+    if (!clean) return;
+    setSuiteStatus((prev) => {
+      if (prev === clean) return prev;
+      setStatusPulseKey((k) => k + 1);
+      return clean;
+    });
+  }, []);
+
+  const applyBookingMutation = useCallback(
+    (mutation: BookingMutation): string | null => {
+      let matchedBookingId: string | null = null;
+      let logSummary: string | null = null;
+
+      setMessages((prev) => {
+        const targetIndex = prev.findIndex((m) => {
+          if (!m.booking) return false;
+          if (mutation.targetId && m.booking.id === mutation.targetId) return true;
+          if (
+            mutation.title &&
+            m.booking.title.toLowerCase().includes(mutation.title.toLowerCase())
+          ) {
+            return true;
+          }
+          return false;
+        });
+
+        if (targetIndex === -1) return prev;
+
+        const targetMsg = prev[targetIndex];
+        if (!targetMsg.booking) return prev;
+        matchedBookingId = targetMsg.booking.id;
+
+        const updatedBooking: BookingCardData = { ...targetMsg.booking };
+
+        if (mutation.operation === 'cancel') {
+          updatedBooking.status = 'cancelled';
+          logSummary = `Cancelled ${updatedBooking.title}`;
+        } else if (mutation.operation === 'restore') {
+          updatedBooking.status = 'confirmed';
+          logSummary = `Restored ${updatedBooking.title} · ${updatedBooking.time}`;
+        } else {
+          updatedBooking.status = 'confirmed';
+          updatedBooking.isUpdated = true;
+          if (mutation.time) updatedBooking.time = mutation.time;
+          if (mutation.note !== undefined) {
+            updatedBooking.note = mutation.note || undefined;
+          }
+          if (typeof mutation.price === 'number') {
+            updatedBooking.price = mutation.price;
+          }
+          logSummary = `Updated ${updatedBooking.title} · ${updatedBooking.time}`;
+        }
+
+        const next = [...prev];
+        next[targetIndex] = { ...targetMsg, booking: updatedBooking };
+        return next;
+      });
+
+      if (matchedBookingId) {
+        triggerBookingHighlight(matchedBookingId);
+      }
+      return logSummary;
+    },
+    [triggerBookingHighlight]
+  );
+
   useEffect(() => {
     return () => {
+      if (highlightClearTimerRef.current !== null) {
+        window.clearTimeout(highlightClearTimerRef.current);
+      }
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       if (pulseTimeoutRef.current !== null) window.clearTimeout(pulseTimeoutRef.current);
       clearTurnTimers();
@@ -609,6 +745,12 @@ export default function App() {
       promptReplyTimerRef.current = window.setTimeout(() => {
         promptReplyTimerRef.current = null;
         const kaiMsg = appendMessage('kai', prompt.reply, 1, false, prompt.booking);
+        if (kaiMsg.booking) {
+          triggerBookingHighlight(kaiMsg.booking.id);
+        }
+        if (prompt.scenarioStatus) {
+          updateSuiteStatus(prompt.scenarioStatus);
+        }
         addFolioAction(prompt.action);
         if (latencySamplesRef.current.length === 0) {
           setLatencyLabel('Demo · Instant');
@@ -616,7 +758,16 @@ export default function App() {
         speakText(prompt.reply, kaiMsg.id);
       }, 420);
     },
-    [addFolioAction, appendMessage, speakText, startCall, stopListening, stopSpeech]
+    [
+      addFolioAction,
+      appendMessage,
+      speakText,
+      startCall,
+      stopListening,
+      stopSpeech,
+      triggerBookingHighlight,
+      updateSuiteStatus,
+    ]
   );
 
   const handleSendCustomMessage = useCallback(
@@ -648,8 +799,17 @@ export default function App() {
               title: currentScenario.title,
               guestName: currentScenario.guestName,
               dates: currentScenario.dates,
-              status: currentScenario.status,
+              status: suiteStatus,
               existingActions: folioActions,
+              bookings: syncedBookings.map(({ booking }) => ({
+                id: booking.id,
+                title: booking.title,
+                location: booking.location,
+                time: booking.time,
+                note: booking.note,
+                price: booking.price,
+                status: booking.status,
+              })),
             },
             history: priorHistory.slice(-8).map((m) => ({
               sender: m.sender,
@@ -662,7 +822,9 @@ export default function App() {
         const data = (await res.json().catch(() => ({}))) as {
           reply?: string;
           action?: string;
+          suiteStatus?: string;
           booking?: Omit<BookingCardData, 'id' | 'status'>;
+          bookingMutation?: BookingMutation;
           latencyMs?: number;
           error?: string;
         };
@@ -673,9 +835,28 @@ export default function App() {
           );
         }
 
-        const kaiMsg = appendMessage('kai', data.reply, 1, false, data.booking);
+        let mutationLog: string | null = null;
+        if (data.bookingMutation) {
+          mutationLog = applyBookingMutation(data.bookingMutation);
+        }
+
+        const kaiMsg = appendMessage(
+          'kai',
+          data.reply,
+          1,
+          false,
+          mutationLog ? undefined : data.booking
+        );
+        if (kaiMsg.booking) {
+          triggerBookingHighlight(kaiMsg.booking.id);
+        }
+        if (data.suiteStatus) {
+          updateSuiteStatus(data.suiteStatus);
+        }
         if (data.action) {
           addFolioAction(data.action);
+        } else if (mutationLog) {
+          addFolioAction(mutationLog);
         }
         if (typeof data.latencyMs === 'number') {
           latencySamplesRef.current = [
@@ -706,6 +887,7 @@ export default function App() {
     [
       addFolioAction,
       appendMessage,
+      applyBookingMutation,
       currentScenario,
       folioActions,
       messages,
@@ -713,6 +895,10 @@ export default function App() {
       startCall,
       stopListening,
       stopSpeech,
+      suiteStatus,
+      syncedBookings,
+      triggerBookingHighlight,
+      updateSuiteStatus,
     ]
   );
 
@@ -952,9 +1138,24 @@ export default function App() {
       stopListening();
       stopSpeech();
       setMicNotice(null);
+      setHighlightedBookingId(null);
+
+      const saved = scenarioSessionsRef.current[sc.id];
+      const nextMessages = saved?.messages ?? sc.initialMessages;
+      const nextActions = saved?.folioActions ?? sc.actions;
+      const nextStatus = saved?.suiteStatus ?? sc.status;
+      const nextTotal = nextMessages.reduce((sum, msg) => {
+        if (msg.sender !== 'kai' || !msg.booking || msg.booking.status !== 'confirmed') {
+          return sum;
+        }
+        return sum + (typeof msg.booking.price === 'number' ? msg.booking.price : 0);
+      }, 0);
+      prevFolioTotalRef.current = nextTotal;
+
       setCurrentScenario(sc);
-      setMessages(sc.initialMessages);
-      setFolioActions(sc.actions);
+      setMessages(nextMessages);
+      setFolioActions(nextActions);
+      setSuiteStatus(nextStatus);
       setLatencyLabel('Ready · Live');
       if (isCallActiveRef.current) {
         manualStopRef.current = false;
@@ -967,33 +1168,41 @@ export default function App() {
   const handleUpdateBooking = useCallback(
     (messageId: string, updates: { time: string; note: string }) => {
       let updatedTitle = '';
+      let updatedBookingId = '';
       setMessages((prev) =>
         prev.map((m) => {
           if (m.id !== messageId || !m.booking) return m;
           updatedTitle = m.booking.title;
+          updatedBookingId = m.booking.id;
           return {
             ...m,
             booking: {
               ...m.booking,
               time: updates.time,
               note: updates.note || undefined,
+              isUpdated: true,
             },
           };
         })
       );
+      if (updatedBookingId) {
+        triggerBookingHighlight(updatedBookingId);
+      }
       if (updatedTitle) {
         addFolioAction(`Updated ${updatedTitle} · ${updates.time}`);
       }
     },
-    [addFolioAction]
+    [addFolioAction, triggerBookingHighlight]
   );
 
   const handleToggleCancelBooking = useCallback(
     (messageId: string) => {
       let logText = '';
+      let targetBookingId = '';
       setMessages((prev) =>
         prev.map((m) => {
           if (m.id !== messageId || !m.booking) return m;
+          targetBookingId = m.booking.id;
           const nextStatus =
             m.booking.status === 'cancelled' ? 'confirmed' : 'cancelled';
           logText =
@@ -1009,18 +1218,25 @@ export default function App() {
           };
         })
       );
+      if (targetBookingId) {
+        triggerBookingHighlight(targetBookingId);
+      }
       if (logText) {
         addFolioAction(logText);
       }
     },
-    [addFolioAction]
+    [addFolioAction, triggerBookingHighlight]
   );
 
   const handleResetCall = useCallback(() => {
     endCall();
     latencySamplesRef.current = [];
+    delete scenarioSessionsRef.current[currentScenario.id];
+    prevFolioTotalRef.current = 0;
+    setHighlightedBookingId(null);
     setMessages(currentScenario.initialMessages);
     setFolioActions(currentScenario.actions);
+    setSuiteStatus(currentScenario.status);
     setLatencyLabel('Ready · Live');
   }, [currentScenario, endCall]);
 
@@ -1065,6 +1281,8 @@ export default function App() {
             micNotice={micNotice}
             interimTranscript={interimTranscript}
             speakingMessageId={speakingMessageId}
+            highlightedBookingId={highlightedBookingId}
+            highlightTick={highlightTick}
             isKaiCadenceActive={isKaiCadenceActive}
             waveformBarsRef={waveformBarsRef}
             isLiveMicActive={isLiveMicActive}
@@ -1088,8 +1306,16 @@ export default function App() {
           {role === 'desk' && (
             <FrontDeskPanel
               scenario={currentScenario}
+              suiteStatus={suiteStatus}
+              statusPulseKey={statusPulseKey}
+              folioTotal={folioTotal}
+              folioPulseKey={folioPulseKey}
+              syncedBookings={syncedBookings}
+              highlightedBookingId={highlightedBookingId}
+              highlightTick={highlightTick}
               folioActions={folioActions}
               latencyLabel={latencyLabel}
+              onToggleCancelBooking={handleToggleCancelBooking}
               onResetCall={handleResetCall}
             />
           )}

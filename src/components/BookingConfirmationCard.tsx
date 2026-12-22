@@ -4,12 +4,19 @@ import type { BookingCardData } from '../types/receptionist';
 
 interface BookingConfirmationCardProps {
   booking: BookingCardData;
+  isHighlighted?: boolean;
   onUpdate: (updates: { time: string; note: string }) => void;
   onToggleCancel: () => void;
 }
 
+function formatPriceBadge(price?: number): string | null {
+  if (typeof price !== 'number') return null;
+  return price === 0 ? 'Complimentary' : `$${price}`;
+}
+
 export function BookingConfirmationCard({
   booking,
+  isHighlighted = false,
   onUpdate,
   onToggleCancel,
 }: BookingConfirmationCardProps) {
@@ -18,6 +25,7 @@ export function BookingConfirmationCard({
   const [draftNote, setDraftNote] = useState(booking.note ?? '');
 
   const isCancelled = booking.status === 'cancelled';
+  const priceLabel = formatPriceBadge(booking.price);
 
   const handleOpenEdit = () => {
     setDraftTime(booking.time);
@@ -39,7 +47,7 @@ export function BookingConfirmationCard({
         isCancelled
           ? 'bg-light-surface-container-low/60 border-light-outline-variant/80'
           : 'bg-light-surface-container-lowest border-light-outline-variant'
-      }`}
+      } ${isHighlighted ? 'pms-flash' : ''}`}
     >
       <div className="flex items-start justify-between gap-gutter-sm">
         <div className="flex items-start gap-2.5 min-w-0">
@@ -66,8 +74,21 @@ export function BookingConfirmationCard({
                   isCancelled ? 'text-light-error' : 'text-success'
                 }`}
               >
-                · {isCancelled ? 'Cancelled' : 'Confirmed'}
+                · {isCancelled ? 'Cancelled' : booking.isUpdated ? 'Updated' : 'Confirmed'}
               </span>
+              {priceLabel && (
+                <span
+                  className={`font-mono text-mono-sm tabular-nums px-1.5 py-0.5 rounded-full border ${
+                    isCancelled
+                      ? 'text-light-on-surface-variant border-light-outline-variant line-through'
+                      : booking.price === 0
+                        ? 'text-success border-success/30 bg-success/5'
+                        : 'text-light-primary border-light-primary/25 bg-light-primary/5'
+                  }`}
+                >
+                  {priceLabel}
+                </span>
+              )}
             </div>
 
             {!isEditing && (

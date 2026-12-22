@@ -1,22 +1,51 @@
 import { useState } from 'react';
-import { CheckCircle2, RefreshCw, Waves } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, RefreshCw, RotateCcw, Waves, X } from 'lucide-react';
 import { VILLA_PREVIEW_URL } from '../data/scenarios';
-import type { Scenario } from '../types/receptionist';
+import type { BookingCardData, Scenario } from '../types/receptionist';
+
+export interface SyncedBookingEntry {
+  messageId: string;
+  booking: BookingCardData;
+}
 
 interface FrontDeskPanelProps {
   scenario: Scenario;
+  suiteStatus: string;
+  statusPulseKey: number;
+  folioTotal: number;
+  folioPulseKey: number;
+  syncedBookings: SyncedBookingEntry[];
+  highlightedBookingId: string | null;
+  highlightTick: number;
   folioActions: string[];
   latencyLabel: string;
+  onToggleCancelBooking: (messageId: string) => void;
   onResetCall: () => void;
+}
+
+function formatBookingCharge(price?: number): string {
+  if (typeof price !== 'number') return '—';
+  return price === 0 ? 'Comp.' : `$${price}`;
 }
 
 export function FrontDeskPanel({
   scenario,
+  suiteStatus,
+  statusPulseKey,
+  folioTotal,
+  folioPulseKey,
+  syncedBookings,
+  highlightedBookingId,
+  highlightTick,
   folioActions,
   latencyLabel,
+  onToggleCancelBooking,
   onResetCall,
 }: FrontDeskPanelProps) {
   const [imageFailed, setImageFailed] = useState(false);
+  const confirmedCount = syncedBookings.filter(
+    (entry) => entry.booking.status === 'confirmed'
+  ).length;
 
   return (
     <aside id="front-desk-panel" className="lg:col-span-5 flex flex-col gap-gutter-md">
@@ -65,14 +94,132 @@ export function FrontDeskPanel({
               {scenario.dates}
             </span>
           </div>
-          <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-1">
+          <div
+            key={`status-${statusPulseKey}`}
+            className={`rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-1 ${
+              statusPulseKey > 0 ? 'pms-flash' : ''
+            }`}
+          >
             <span className="font-label text-label-sm text-light-on-surface-variant">
               Suite Status
             </span>
-            <span id="folio-status" className="font-label text-label-lg text-success">
-              {scenario.status}
+            <span id="folio-status" className="font-label text-label-lg text-success truncate">
+              {suiteStatus}
             </span>
           </div>
+        </div>
+
+        <div
+          key={`folio-${folioPulseKey}`}
+          className={`rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-2.5 flex items-center justify-between gap-gutter-sm ${
+            folioPulseKey > 0 ? 'pms-flash' : ''
+          }`}
+        >
+          <div className="flex flex-col">
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              Estimated Folio Balance
+            </span>
+            <span className="font-body text-body-md text-light-on-surface-variant">
+              {confirmedCount} active {confirmedCount === 1 ? 'reservation' : 'reservations'}
+            </span>
+          </div>
+          <span
+            id="folio-balance-total"
+            className="font-mono text-title-lg font-bold text-light-primary tabular-nums"
+          >
+            {folioTotal > 0 ? `$${folioTotal.toLocaleString('en-US')}` : 'Complimentary'}
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              Active Reservations
+            </span>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+              {confirmedCount}/{syncedBookings.length}
+            </span>
+          </div>
+
+          {syncedBookings.length === 0 ? (
+            <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest/60 px-gutter-md py-3 font-body text-body-md text-light-on-surface-variant">
+              Bookings confirmed with Kai appear here in real time.
+            </div>
+          ) : (
+            <ul id="folio-bookings-list" className="flex flex-col gap-gutter-xs">
+              {syncedBookings.map(({ messageId, booking }) => {
+                const isCancelled = booking.status === 'cancelled';
+                const isFlashing = highlightedBookingId === booking.id;
+                return (
+                  <li
+                    key={isFlashing ? `${booking.id}-${highlightTick}` : booking.id}
+                    className={`message-enter rounded-md border px-gutter-md py-2.5 flex items-start justify-between gap-gutter-sm transition-colors duration-150 ${
+                      isCancelled
+                        ? 'bg-light-surface-container-low/60 border-light-outline-variant/80'
+                        : 'bg-light-surface-container-lowest border-light-outline-variant'
+                    } ${isFlashing ? 'pms-flash' : ''}`}
+                  >
+                    <div className="flex items-start gap-2 min-w-0">
+                      <CalendarCheck2
+                        className={`w-4 h-4 mt-0.5 shrink-0 ${
+                          isCancelled ? 'text-light-on-surface-variant' : 'text-success'
+                        }`}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <span
+                          className={`font-body text-body-md font-bold truncate ${
+                            isCancelled
+                              ? 'line-through text-light-on-surface-variant'
+                              : 'text-light-on-surface'
+                          }`}
+                        >
+                          {booking.title}
+                        </span>
+                        <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums truncate">
+                          {booking.time}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`font-mono text-mono-sm tabular-nums ${
+                          isCancelled
+                            ? 'line-through text-light-on-surface-variant'
+                            : 'text-light-on-surface'
+                        }`}
+                      >
+                        {formatBookingCharge(booking.price)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onToggleCancelBooking(messageId)}
+                        title={isCancelled ? 'Restore reservation' : 'Cancel reservation'}
+                        aria-label={
+                          isCancelled
+                            ? `Restore ${booking.title}`
+                            : `Cancel ${booking.title}`
+                        }
+                        className={`inline-flex items-center justify-center w-7 h-7 rounded-full border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                          isCancelled
+                            ? 'border-light-primary/30 text-light-primary hover:bg-light-surface-container'
+                            : 'border-light-outline-variant text-light-on-surface-variant hover:text-light-error hover:border-light-error/40 hover:bg-light-error-container/50'
+                        }`}
+                      >
+                        {isCancelled ? (
+                          <RotateCcw className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                        ) : (
+                          <X className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
 
         <div className="flex flex-col gap-gutter-sm">
