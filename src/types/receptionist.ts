@@ -21,6 +21,7 @@ export interface ChatMessage {
   time: string;
   text: string;
   isError?: boolean;
+  retryText?: string;
   booking?: BookingCardData;
 }
 

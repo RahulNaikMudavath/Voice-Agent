@@ -24,10 +24,12 @@ interface SpeechRecognitionAlternativeLike {
 }
 
 interface SpeechRecognitionResultLike {
+  isFinal?: boolean;
   0: SpeechRecognitionAlternativeLike;
 }
 
 interface SpeechRecognitionEventLike {
+  resultIndex?: number;
   results: ArrayLike<SpeechRecognitionResultLike>;
 }
 
@@ -66,8 +68,11 @@ export default function App() {
   const [role, setRole] = useState<RoleView>('guest');
   const [isAudioEnabled, setIsAudioEnabled] = useState(true);
   const [isAmbienceEnabled, setIsAmbienceEnabled] = useState(false);
+  const [isHandsFree, setIsHandsFree] = useState(true);
   const [isCallActive, setIsCallActive] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [isKaiCadenceActive, setIsKaiCadenceActive] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isLiveMicActive, setIsLiveMicActive] = useState(false);
@@ -77,16 +82,37 @@ export default function App() {
     SCENARIOS[0].initialMessages
   );
   const [folioActions, setFolioActions] = useState<string[]>(SCENARIOS[0].actions);
-  const [latencyLabel, setLatencyLabel] = useState('290ms · 99%');
+  const [latencyLabel, setLatencyLabel] = useState('Ready · Live');
   const [micNotice, setMicNotice] = useState<string | null>(null);
+  const [interimTranscript, setInterimTranscript] = useState('');
 
   const callSecondsRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const pulseTimeoutRef = useRef<number | null>(null);
+  const greetingTimerRef = useRef<number | null>(null);
+  const promptReplyTimerRef = useRef<number | null>(null);
+  const autoListenTimerRef = useRef<number | null>(null);
+  const silenceNudgeTimerRef = useRef<number | null>(null);
+  const cadenceDecayTimerRef = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const isCallActiveRef = useRef(false);
   const isAudioEnabledRef = useRef(true);
+  const isHandsFreeRef = useRef(true);
+  const isMutedRef = useRef(false);
+  const isListeningRef = useRef(false);
+  const isThinkingRef = useRef(false);
+  const isSpeakingRef = useRef(false);
+  const micActivatedRef = useRef(false);
+  const manualStopRef = useRef(false);
+  const hasSentSilenceNudgeRef = useRef(false);
+  const speechGenerationRef = useRef(0);
+  const latencySamplesRef = useRef<number[]>([]);
   const msgCounterRef = useRef(1);
+  const startListeningRef = useRef<((fromAutoLoop?: boolean) => void) | null>(null);
+  const sendCustomMessageRef = useRef<((text: string) => Promise<void>) | null>(null);
+  const speakTextRef = useRef<
+    ((text: string, messageId?: string, allowNudge?: boolean) => void) | null
+  >(null);
 
   // Live microphone analyser refs (60fps bar scaling without React re-renders)
   const waveformBarsRef = useRef<Array<HTMLSpanElement | null>>([]);
@@ -108,6 +134,26 @@ export default function App() {
     isAudioEnabledRef.current = isAudioEnabled;
   }, [isAudioEnabled]);
 
+  useEffect(() => {
+    isHandsFreeRef.current = isHandsFree;
+  }, [isHandsFree]);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+
+  useEffect(() => {
+    isListeningRef.current = isListening;
+  }, [isListening]);
+
+  useEffect(() => {
+    isThinkingRef.current = isThinking;
+  }, [isThinking]);
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+  }, [isSpeaking]);
+
   // Keep shoreline ocean ambience synchronized with call state & audio mute toggles
   useEffect(() => {
     if (isCallActive && isAudioEnabled && isAmbienceEnabled) {
@@ -116,6 +162,38 @@ export default function App() {
       stopOceanAmbience();
     }
   }, [isCallActive, isAudioEnabled, isAmbienceEnabled]);
+
+  const clearWaveformBars = useCallback(() => {
+    waveformBarsRef.current.forEach((bar) => {
+      if (bar) {
+        bar.style.transform = '';
+        bar.style.opacity = '';
+      }
+    });
+  }, []);
+
+  const clearTurnTimers = useCallback(() => {
+    if (autoListenTimerRef.current !== null) {
+      window.clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
+    if (silenceNudgeTimerRef.current !== null) {
+      window.clearTimeout(silenceNudgeTimerRef.current);
+      silenceNudgeTimerRef.current = null;
+    }
+    if (cadenceDecayTimerRef.current !== null) {
+      window.clearTimeout(cadenceDecayTimerRef.current);
+      cadenceDecayTimerRef.current = null;
+    }
+    if (greetingTimerRef.current !== null) {
+      window.clearTimeout(greetingTimerRef.current);
+      greetingTimerRef.current = null;
+    }
+    if (promptReplyTimerRef.current !== null) {
+      window.clearTimeout(promptReplyTimerRef.current);
+      promptReplyTimerRef.current = null;
+    }
+  }, []);
 
   const stopMicMeter = useCallback(() => {
     if (micRafRef.current !== null) {
@@ -132,13 +210,33 @@ export default function App() {
       });
       micAudioCtxRef.current = null;
     }
-    waveformBarsRef.current.forEach((bar) => {
-      if (bar) {
-        bar.style.transform = '';
-        bar.style.opacity = '';
-      }
-    });
+    clearWaveformBars();
     setIsLiveMicActive(false);
+  }, [clearWaveformBars]);
+
+  const pulseKaiWaveform = useCallback(() => {
+    setIsKaiCadenceActive(true);
+    const envelope = [0.46, 0.72, 0.58, 1.0, 0.64, 0.82, 0.42];
+    for (let i = 0; i < 7; i++) {
+      const bar = waveformBarsRef.current[i];
+      if (!bar) continue;
+      const jitter = 0.78 + Math.random() * 0.34;
+      const scale = Math.max(0.24, Math.min(1.08, envelope[i] * jitter));
+      bar.style.transform = `scaleY(${scale.toFixed(3)})`;
+      bar.style.opacity = Math.min(1, 0.55 + scale * 0.45).toFixed(2);
+    }
+
+    if (cadenceDecayTimerRef.current !== null) {
+      window.clearTimeout(cadenceDecayTimerRef.current);
+    }
+    cadenceDecayTimerRef.current = window.setTimeout(() => {
+      for (let i = 0; i < 7; i++) {
+        const bar = waveformBarsRef.current[i];
+        if (!bar) continue;
+        bar.style.transform = 'scaleY(0.32)';
+        bar.style.opacity = '0.6';
+      }
+    }, 220);
   }, []);
 
   const startMicMeter = useCallback(async () => {
@@ -199,6 +297,7 @@ export default function App() {
   }, [stopMicMeter]);
 
   const stopSpeech = useCallback(() => {
+    speechGenerationRef.current += 1;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -210,83 +309,211 @@ export default function App() {
       window.clearTimeout(pulseTimeoutRef.current);
       pulseTimeoutRef.current = null;
     }
+    if (cadenceDecayTimerRef.current !== null) {
+      window.clearTimeout(cadenceDecayTimerRef.current);
+      cadenceDecayTimerRef.current = null;
+    }
     setIsSpeaking(false);
-  }, []);
+    setSpeakingMessageId(null);
+    setIsKaiCadenceActive(false);
+    clearWaveformBars();
+  }, [clearWaveformBars]);
 
   const stopListening = useCallback(() => {
+    if (autoListenTimerRef.current !== null) {
+      window.clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
     if (recognitionRef.current) {
       try {
-        recognitionRef.current.stop();
+        recognitionRef.current.abort();
       } catch {
-        // Ignore stop errors
+        // Ignore abort errors
       }
       recognitionRef.current = null;
     }
     stopMicMeter();
+    setInterimTranscript('');
     setIsListening(false);
   }, [stopMicMeter]);
 
-  const speakText = useCallback((text: string) => {
-    if (pulseTimeoutRef.current !== null) {
-      window.clearTimeout(pulseTimeoutRef.current);
-      pulseTimeoutRef.current = null;
+  const appendMessage = useCallback(
+    (
+      sender: 'kai' | 'guest',
+      text: string,
+      timeOffset = 0,
+      isError = false,
+      booking?: Omit<BookingCardData, 'id' | 'status'>,
+      retryText?: string
+    ) => {
+      msgCounterRef.current += 1;
+      const msgId = `${sender}-${Date.now()}-${msgCounterRef.current}`;
+      const msg: ChatMessage = {
+        id: msgId,
+        sender,
+        time: formatTime(callSecondsRef.current + timeOffset),
+        text,
+        isError,
+        retryText,
+        booking: booking
+          ? {
+              ...booking,
+              id: `booking-${msgId}`,
+              status: 'confirmed',
+            }
+          : undefined,
+      };
+      setMessages((prev) => [...prev, msg]);
+      return msg;
+    },
+    []
+  );
+
+  const scheduleSilenceNudge = useCallback(() => {
+    if (silenceNudgeTimerRef.current !== null) {
+      window.clearTimeout(silenceNudgeTimerRef.current);
+      silenceNudgeTimerRef.current = null;
     }
+    if (!isCallActiveRef.current || hasSentSilenceNudgeRef.current) return;
 
-    setIsSpeaking(true);
+    silenceNudgeTimerRef.current = window.setTimeout(() => {
+      silenceNudgeTimerRef.current = null;
+      if (
+        !isCallActiveRef.current ||
+        isSpeakingRef.current ||
+        isThinkingRef.current ||
+        hasSentSilenceNudgeRef.current
+      ) {
+        return;
+      }
+      hasSentSilenceNudgeRef.current = true;
+      const nudgeText =
+        'Take your time—I’m still on the line whenever you’d like to check anything for your stay.';
+      const nudgeMsg = appendMessage('kai', nudgeText);
+      speakTextRef.current?.(nudgeText, nudgeMsg.id, false);
+    }, 12000);
+  }, [appendMessage]);
 
-    if (
-      !isAudioEnabledRef.current ||
-      typeof window === 'undefined' ||
-      !('speechSynthesis' in window)
-    ) {
-      pulseTimeoutRef.current = window.setTimeout(() => {
-        setIsSpeaking(false);
-      }, 2200);
-      return;
-    }
-
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.98;
-      utterance.pitch = 1.0;
-
-      const voices = window.speechSynthesis.getVoices();
-      const preferredVoice =
-        voices.find(
-          (v) =>
-            v.lang.startsWith('en') &&
-            /samantha|daniel|karen|moira|aria|google us english|natural/i.test(v.name)
-        ) || voices.find((v) => v.lang.startsWith('en'));
-      if (preferredVoice) {
-        utterance.voice = preferredVoice;
+  const speakText = useCallback(
+    (text: string, messageId?: string, allowNudge = true) => {
+      if (pulseTimeoutRef.current !== null) {
+        window.clearTimeout(pulseTimeoutRef.current);
+        pulseTimeoutRef.current = null;
+      }
+      if (autoListenTimerRef.current !== null) {
+        window.clearTimeout(autoListenTimerRef.current);
+        autoListenTimerRef.current = null;
+      }
+      if (silenceNudgeTimerRef.current !== null) {
+        window.clearTimeout(silenceNudgeTimerRef.current);
+        silenceNudgeTimerRef.current = null;
       }
 
-      utterance.onend = () => {
+      const gen = speechGenerationRef.current + 1;
+      speechGenerationRef.current = gen;
+
+      setIsSpeaking(true);
+      setSpeakingMessageId(messageId ?? null);
+      setIsKaiCadenceActive(false);
+
+      const finishSpeech = () => {
+        if (speechGenerationRef.current !== gen) return;
+        if (pulseTimeoutRef.current !== null) {
+          window.clearTimeout(pulseTimeoutRef.current);
+          pulseTimeoutRef.current = null;
+        }
+        if (cadenceDecayTimerRef.current !== null) {
+          window.clearTimeout(cadenceDecayTimerRef.current);
+          cadenceDecayTimerRef.current = null;
+        }
         setIsSpeaking(false);
-      };
-      utterance.onerror = () => {
-        setIsSpeaking(false);
+        setSpeakingMessageId(null);
+        setIsKaiCadenceActive(false);
+        clearWaveformBars();
+
+        if (!isCallActiveRef.current || isThinkingRef.current || isListeningRef.current) {
+          return;
+        }
+
+        if (allowNudge) {
+          scheduleSilenceNudge();
+        }
+
+        if (
+          isHandsFreeRef.current &&
+          micActivatedRef.current &&
+          !isMutedRef.current &&
+          !manualStopRef.current &&
+          speechSupported
+        ) {
+          autoListenTimerRef.current = window.setTimeout(() => {
+            autoListenTimerRef.current = null;
+            startListeningRef.current?.(true);
+          }, 360);
+        }
       };
 
-      window.speechSynthesis.speak(utterance);
+      if (
+        !isAudioEnabledRef.current ||
+        typeof window === 'undefined' ||
+        !('speechSynthesis' in window)
+      ) {
+        pulseTimeoutRef.current = window.setTimeout(finishSpeech, 2000);
+        return;
+      }
 
-      // Safety timeout in case sandboxed browsers suppress onend
-      pulseTimeoutRef.current = window.setTimeout(() => {
-        setIsSpeaking(false);
-      }, Math.min(12000, Math.max(2400, text.length * 75)));
-    } catch {
-      pulseTimeoutRef.current = window.setTimeout(() => {
-        setIsSpeaking(false);
-      }, 2200);
-    }
-  }, []);
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 0.98;
+        utterance.pitch = 1.0;
+
+        const voices = window.speechSynthesis.getVoices();
+        const preferredVoice =
+          voices.find(
+            (v) =>
+              v.lang.startsWith('en') &&
+              /samantha|daniel|karen|moira|aria|google us english|natural/i.test(v.name)
+          ) || voices.find((v) => v.lang.startsWith('en'));
+        if (preferredVoice) {
+          utterance.voice = preferredVoice;
+        }
+
+        utterance.onboundary = () => {
+          if (speechGenerationRef.current !== gen) return;
+          pulseKaiWaveform();
+        };
+
+        utterance.onend = finishSpeech;
+        utterance.onerror = finishSpeech;
+
+        window.speechSynthesis.speak(utterance);
+
+        // Safety timeout in case sandboxed browsers suppress onend
+        pulseTimeoutRef.current = window.setTimeout(
+          finishSpeech,
+          Math.min(12000, Math.max(2400, text.length * 75))
+        );
+      } catch {
+        pulseTimeoutRef.current = window.setTimeout(finishSpeech, 2000);
+      }
+    },
+    [clearWaveformBars, pulseKaiWaveform, scheduleSilenceNudge, speechSupported]
+  );
+
+  useEffect(() => {
+    speakTextRef.current = speakText;
+  }, [speakText]);
 
   const startCall = useCallback(
     (speakGreeting: boolean, scenarioOverride?: Scenario) => {
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
       }
+      clearTurnTimers();
+      hasSentSilenceNudgeRef.current = false;
+      manualStopRef.current = false;
+
       const wasActive = isCallActiveRef.current;
       setIsCallActive(true);
       setCallSeconds(2);
@@ -303,18 +530,23 @@ export default function App() {
       if (speakGreeting) {
         const target = scenarioOverride ?? currentScenario;
         // Let the gentle welcome chime breathe before Kai greets the guest
-        window.setTimeout(() => {
+        greetingTimerRef.current = window.setTimeout(() => {
+          greetingTimerRef.current = null;
           if (isCallActiveRef.current) {
-            speakText(target.initialMessages[0].text);
+            speakText(target.initialMessages[0].text, target.initialMessages[0].id);
           }
         }, 280);
       }
     },
-    [currentScenario, speakText]
+    [clearTurnTimers, currentScenario, speakText]
   );
 
   const endCall = useCallback(() => {
     const wasActive = isCallActiveRef.current;
+    manualStopRef.current = true;
+    micActivatedRef.current = false;
+    hasSentSilenceNudgeRef.current = false;
+    clearTurnTimers();
     setIsCallActive(false);
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
@@ -329,47 +561,18 @@ export default function App() {
       playHangupTone();
     }
     setMicNotice(null);
-  }, [stopListening, stopSpeech]);
+  }, [clearTurnTimers, stopListening, stopSpeech]);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       if (pulseTimeoutRef.current !== null) window.clearTimeout(pulseTimeoutRef.current);
+      clearTurnTimers();
       stopListening();
       stopSpeech();
       stopOceanAmbience();
     };
-  }, [stopListening, stopSpeech]);
-
-  const appendMessage = useCallback(
-    (
-      sender: 'kai' | 'guest',
-      text: string,
-      timeOffset = 0,
-      isError = false,
-      booking?: Omit<BookingCardData, 'id' | 'status'>
-    ) => {
-      msgCounterRef.current += 1;
-      const msgId = `${sender}-${Date.now()}-${msgCounterRef.current}`;
-      const msg: ChatMessage = {
-        id: msgId,
-        sender,
-        time: formatTime(callSecondsRef.current + timeOffset),
-        text,
-        isError,
-        booking: booking
-          ? {
-              ...booking,
-              id: `booking-${msgId}`,
-              status: 'confirmed',
-            }
-          : undefined,
-      };
-      setMessages((prev) => [...prev, msg]);
-      return msg;
-    },
-    []
-  );
+  }, [clearTurnTimers, stopListening, stopSpeech]);
 
   const addFolioAction = useCallback((actionText: string) => {
     const clean = actionText.trim();
@@ -386,23 +589,47 @@ export default function App() {
   const handleSelectPrompt = useCallback(
     (prompt: QuickPrompt) => {
       setMicNotice(null);
+      manualStopRef.current = false;
+      hasSentSilenceNudgeRef.current = false;
+      if (silenceNudgeTimerRef.current !== null) {
+        window.clearTimeout(silenceNudgeTimerRef.current);
+        silenceNudgeTimerRef.current = null;
+      }
+      if (promptReplyTimerRef.current !== null) {
+        window.clearTimeout(promptReplyTimerRef.current);
+        promptReplyTimerRef.current = null;
+      }
+      stopListening();
+      stopSpeech();
       if (!isCallActiveRef.current) {
         startCall(false);
       }
       appendMessage('guest', prompt.label);
 
-      window.setTimeout(() => {
-        appendMessage('kai', prompt.reply, 1, false, prompt.booking);
+      promptReplyTimerRef.current = window.setTimeout(() => {
+        promptReplyTimerRef.current = null;
+        const kaiMsg = appendMessage('kai', prompt.reply, 1, false, prompt.booking);
         addFolioAction(prompt.action);
-        speakText(prompt.reply);
-      }, 450);
+        if (latencySamplesRef.current.length === 0) {
+          setLatencyLabel('Demo · Instant');
+        }
+        speakText(prompt.reply, kaiMsg.id);
+      }, 420);
     },
-    [addFolioAction, appendMessage, speakText, startCall]
+    [addFolioAction, appendMessage, speakText, startCall, stopListening, stopSpeech]
   );
 
   const handleSendCustomMessage = useCallback(
     async (guestText: string) => {
       setMicNotice(null);
+      manualStopRef.current = false;
+      hasSentSilenceNudgeRef.current = false;
+      if (silenceNudgeTimerRef.current !== null) {
+        window.clearTimeout(silenceNudgeTimerRef.current);
+        silenceNudgeTimerRef.current = null;
+      }
+      stopListening();
+      stopSpeech();
       if (!isCallActiveRef.current) {
         startCall(false);
       }
@@ -446,20 +673,32 @@ export default function App() {
           );
         }
 
-        appendMessage('kai', data.reply, 1, false, data.booking);
+        const kaiMsg = appendMessage('kai', data.reply, 1, false, data.booking);
         if (data.action) {
           addFolioAction(data.action);
         }
         if (typeof data.latencyMs === 'number') {
-          setLatencyLabel(`${data.latencyMs}ms · Live`);
+          latencySamplesRef.current = [
+            ...latencySamplesRef.current.slice(-9),
+            data.latencyMs,
+          ];
+          const avg = Math.round(
+            latencySamplesRef.current.reduce((sum, v) => sum + v, 0) /
+              latencySamplesRef.current.length
+          );
+          setLatencyLabel(
+            latencySamplesRef.current.length > 1
+              ? `${data.latencyMs}ms · avg ${avg}ms`
+              : `${data.latencyMs}ms · Live`
+          );
         }
-        speakText(data.reply);
+        speakText(data.reply, kaiMsg.id);
       } catch (err: unknown) {
         const msg =
           err instanceof Error
             ? err.message
             : 'Unable to reach Kai right now. Please try again.';
-        appendMessage('kai', msg, 1, true);
+        appendMessage('kai', msg, 1, true, undefined, guestText);
       } finally {
         setIsThinking(false);
       }
@@ -472,8 +711,158 @@ export default function App() {
       messages,
       speakText,
       startCall,
+      stopListening,
+      stopSpeech,
     ]
   );
+
+  useEffect(() => {
+    sendCustomMessageRef.current = handleSendCustomMessage;
+  }, [handleSendCustomMessage]);
+
+  const startListeningSession = useCallback(
+    (fromAutoLoop = false) => {
+      const RecognitionCtor = getSpeechRecognitionCtor();
+      if (!RecognitionCtor) return;
+      if (isListeningRef.current || isThinkingRef.current) return;
+      if (
+        fromAutoLoop &&
+        (!isCallActiveRef.current ||
+          !isHandsFreeRef.current ||
+          !micActivatedRef.current ||
+          isMutedRef.current ||
+          manualStopRef.current)
+      ) {
+        return;
+      }
+
+      if (autoListenTimerRef.current !== null) {
+        window.clearTimeout(autoListenTimerRef.current);
+        autoListenTimerRef.current = null;
+      }
+      if (silenceNudgeTimerRef.current !== null) {
+        window.clearTimeout(silenceNudgeTimerRef.current);
+        silenceNudgeTimerRef.current = null;
+      }
+
+      manualStopRef.current = false;
+      setMicNotice(null);
+      setInterimTranscript('');
+      setIsMuted(false);
+      stopSpeech();
+
+      let finalCaptured = '';
+      let latestInterim = '';
+      let submitted = false;
+
+      const submitTranscript = (text: string) => {
+        const clean = text.trim();
+        if (!clean || submitted) return;
+        submitted = true;
+        setInterimTranscript('');
+        void sendCustomMessageRef.current?.(clean);
+      };
+
+      try {
+        const recognition = new RecognitionCtor();
+        recognition.lang = 'en-US';
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+
+        recognition.onstart = () => {
+          setIsListening(true);
+          void startMicMeter();
+          if (!isCallActiveRef.current) {
+            startCall(false);
+          }
+        };
+
+        recognition.onresult = (event) => {
+          const startIdx = event.resultIndex ?? 0;
+          let interimChunk = '';
+          let newFinal = false;
+
+          for (let i = startIdx; i < event.results.length; i++) {
+            const res = event.results[i];
+            const piece = res?.[0]?.transcript ?? '';
+            if (res?.isFinal) {
+              finalCaptured += `${piece} `;
+              newFinal = true;
+            } else {
+              interimChunk += piece;
+            }
+          }
+
+          latestInterim = `${finalCaptured}${interimChunk}`.trim();
+          setInterimTranscript(latestInterim);
+
+          if (newFinal && finalCaptured.trim()) {
+            const toSend = finalCaptured.trim();
+            finalCaptured = '';
+            latestInterim = '';
+            stopMicMeter();
+            setIsListening(false);
+            recognitionRef.current = null;
+            try {
+              recognition.stop();
+            } catch {
+              // Ignore stop errors
+            }
+            submitTranscript(toSend);
+          }
+        };
+
+        recognition.onerror = (ev) => {
+          stopMicMeter();
+          setIsListening(false);
+          setInterimTranscript('');
+          recognitionRef.current = null;
+          if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+            micActivatedRef.current = false;
+            manualStopRef.current = true;
+            setIsMuted(true);
+            setMicNotice(
+              'Microphone access was blocked. Allow microphone access or type your request below.'
+            );
+          } else if (ev?.error !== 'aborted' && ev?.error !== 'no-speech') {
+            setMicNotice('Could not hear that clearly. Please try again or type below.');
+          }
+        };
+
+        recognition.onend = () => {
+          stopMicMeter();
+          setIsListening(false);
+          recognitionRef.current = null;
+          if (!submitted && !manualStopRef.current && latestInterim.trim()) {
+            submitTranscript(latestInterim);
+            return;
+          }
+          setInterimTranscript('');
+          if (
+            isCallActiveRef.current &&
+            !isSpeakingRef.current &&
+            !isThinkingRef.current &&
+            !submitted
+          ) {
+            scheduleSilenceNudge();
+          }
+        };
+
+        recognitionRef.current = recognition;
+        recognition.start();
+      } catch {
+        stopMicMeter();
+        setIsListening(false);
+        setInterimTranscript('');
+        setMicNotice('Unable to start microphone. Please type your request below.');
+      }
+    },
+    [scheduleSilenceNudge, startCall, startMicMeter, stopMicMeter, stopSpeech]
+  );
+
+  useEffect(() => {
+    startListeningRef.current = startListeningSession;
+  }, [startListeningSession]);
 
   const handleToggleCall = useCallback(() => {
     if (isCallActive) {
@@ -506,6 +895,33 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleHandsFree = useCallback(() => {
+    setIsHandsFree((prev) => {
+      const next = !prev;
+      isHandsFreeRef.current = next;
+      if (!next && autoListenTimerRef.current !== null) {
+        window.clearTimeout(autoListenTimerRef.current);
+        autoListenTimerRef.current = null;
+      }
+      return next;
+    });
+  }, []);
+
+  const handleInterruptSpeech = useCallback(() => {
+    stopSpeech();
+    if (
+      isCallActiveRef.current &&
+      isHandsFreeRef.current &&
+      micActivatedRef.current &&
+      !isMutedRef.current &&
+      speechSupported
+    ) {
+      startListeningSession(true);
+    } else if (isCallActiveRef.current) {
+      scheduleSilenceNudge();
+    }
+  }, [scheduleSilenceNudge, speechSupported, startListeningSession, stopSpeech]);
+
   const handleToggleMic = useCallback(() => {
     const RecognitionCtor = getSpeechRecognitionCtor();
     if (!RecognitionCtor) {
@@ -517,88 +933,35 @@ export default function App() {
     }
 
     if (isListening) {
+      manualStopRef.current = true;
       stopListening();
       setMicNotice(null);
       return;
     }
 
-    setMicNotice(null);
-    setIsMuted(false);
-    stopSpeech();
-
-    try {
-      const recognition = new RecognitionCtor();
-      recognition.lang = 'en-US';
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        setIsListening(true);
-        void startMicMeter();
-        if (!isCallActiveRef.current) {
-          startCall(false);
-        }
-      };
-
-      recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript?.trim();
-        stopMicMeter();
-        if (transcript) {
-          void handleSendCustomMessage(transcript);
-        }
-      };
-
-      recognition.onerror = (ev) => {
-        stopMicMeter();
-        setIsListening(false);
-        recognitionRef.current = null;
-        if (ev?.error === 'not-allowed') {
-          setIsMuted(true);
-          setMicNotice(
-            'Microphone access was blocked. Allow microphone access or type your request below.'
-          );
-        } else if (ev?.error !== 'aborted' && ev?.error !== 'no-speech') {
-          setMicNotice('Could not hear that clearly. Please try again or type below.');
-        }
-      };
-
-      recognition.onend = () => {
-        stopMicMeter();
-        setIsListening(false);
-        recognitionRef.current = null;
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch {
-      stopMicMeter();
-      setIsListening(false);
-      setMicNotice('Unable to start microphone. Please type your request below.');
-    }
-  }, [
-    handleSendCustomMessage,
-    isListening,
-    startCall,
-    startMicMeter,
-    stopListening,
-    stopMicMeter,
-    stopSpeech,
-  ]);
+    micActivatedRef.current = true;
+    startListeningSession(false);
+  }, [isListening, startListeningSession, stopListening]);
 
   const handleSelectScenario = useCallback(
     (sc: Scenario) => {
+      manualStopRef.current = true;
+      hasSentSilenceNudgeRef.current = false;
+      latencySamplesRef.current = [];
+      clearTurnTimers();
       stopListening();
       stopSpeech();
       setMicNotice(null);
       setCurrentScenario(sc);
       setMessages(sc.initialMessages);
       setFolioActions(sc.actions);
-      setLatencyLabel('290ms · 99%');
+      setLatencyLabel('Ready · Live');
       if (isCallActiveRef.current) {
-        speakText(sc.initialMessages[0].text);
+        manualStopRef.current = false;
+        speakText(sc.initialMessages[0].text, sc.initialMessages[0].id);
       }
     },
-    [speakText, stopListening, stopSpeech]
+    [clearTurnTimers, speakText, stopListening, stopSpeech]
   );
 
   const handleUpdateBooking = useCallback(
@@ -655,9 +1018,10 @@ export default function App() {
 
   const handleResetCall = useCallback(() => {
     endCall();
+    latencySamplesRef.current = [];
     setMessages(currentScenario.initialMessages);
     setFolioActions(currentScenario.actions);
-    setLatencyLabel('290ms · 99%');
+    setLatencyLabel('Ready · Live');
   }, [currentScenario, endCall]);
 
   const stageState: StageState = isListening
@@ -694,18 +1058,27 @@ export default function App() {
             isListening={isListening}
             isThinking={isThinking}
             isAmbienceEnabled={isAmbienceEnabled}
+            isHandsFree={isHandsFree}
             isAudioEnabled={isAudioEnabled}
             callSeconds={callSeconds}
             speechSupported={speechSupported}
             micNotice={micNotice}
+            interimTranscript={interimTranscript}
+            speakingMessageId={speakingMessageId}
+            isKaiCadenceActive={isKaiCadenceActive}
             waveformBarsRef={waveformBarsRef}
             isLiveMicActive={isLiveMicActive}
             onToggleCall={handleToggleCall}
             onToggleMic={handleToggleMic}
             onToggleAmbience={handleToggleAmbience}
+            onToggleHandsFree={handleToggleHandsFree}
+            onInterruptSpeech={handleInterruptSpeech}
             onSelectPrompt={handleSelectPrompt}
             onSendCustomMessage={(text) => {
               void handleSendCustomMessage(text);
+            }}
+            onRetryMessage={(retryText) => {
+              void handleSendCustomMessage(retryText);
             }}
             onUpdateBooking={handleUpdateBooking}
             onToggleCancelBooking={handleToggleCancelBooking}

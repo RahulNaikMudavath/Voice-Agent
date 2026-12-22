@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Phone, PhoneOff, Send, Waves } from 'lucide-react';
+import {
+  Mic,
+  MicOff,
+  Phone,
+  PhoneOff,
+  Radio,
+  RotateCcw,
+  Send,
+  Square,
+  Waves,
+} from 'lucide-react';
 import { KAI_AVATAR_URL } from '../data/scenarios';
 import { BookingConfirmationCard } from './BookingConfirmationCard';
 import type { ChatMessage, QuickPrompt } from '../types/receptionist';
@@ -16,17 +26,24 @@ interface VoiceStageProps {
   isListening: boolean;
   isThinking: boolean;
   isAmbienceEnabled: boolean;
+  isHandsFree: boolean;
   isAudioEnabled: boolean;
   callSeconds: number;
   speechSupported: boolean;
   micNotice: string | null;
+  interimTranscript: string;
+  speakingMessageId: string | null;
+  isKaiCadenceActive: boolean;
   waveformBarsRef: React.MutableRefObject<Array<HTMLSpanElement | null>>;
   isLiveMicActive: boolean;
   onToggleCall: () => void;
   onToggleMic: () => void;
   onToggleAmbience: () => void;
+  onToggleHandsFree: () => void;
+  onInterruptSpeech: () => void;
   onSelectPrompt: (prompt: QuickPrompt) => void;
   onSendCustomMessage: (text: string) => void;
+  onRetryMessage: (retryText: string) => void;
   onUpdateBooking: (
     messageId: string,
     updates: { time: string; note: string }
@@ -61,17 +78,24 @@ export function VoiceStage({
   isListening,
   isThinking,
   isAmbienceEnabled,
+  isHandsFree,
   isAudioEnabled,
   callSeconds,
   speechSupported,
   micNotice,
+  interimTranscript,
+  speakingMessageId,
+  isKaiCadenceActive,
   waveformBarsRef,
   isLiveMicActive,
   onToggleCall,
   onToggleMic,
   onToggleAmbience,
+  onToggleHandsFree,
+  onInterruptSpeech,
   onSelectPrompt,
   onSendCustomMessage,
+  onRetryMessage,
   onUpdateBooking,
   onToggleCancelBooking,
   isSplitLayout,
@@ -87,7 +111,7 @@ export function VoiceStage({
         behavior: 'smooth',
       });
     }
-  }, [messages, isThinking]);
+  }, [messages, isThinking, isListening, interimTranscript]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,7 +153,7 @@ export function VoiceStage({
           : 'avatar-halo';
 
   const waveformClass =
-    isLiveMicActive
+    isLiveMicActive || isKaiCadenceActive
       ? ''
       : stageState === 'speaking' || stageState === 'listening'
         ? 'is-speaking'
@@ -211,6 +235,8 @@ export function VoiceStage({
                     waveformBarsRef.current[idx] = el;
                   }}
                   className={`voice-bar w-1 ${heightCls} rounded-full transition-colors duration-150 ${
+                    isKaiCadenceActive ? 'kai-cadence-bar ' : ''
+                  }${
                     stageState === 'listening'
                       ? 'bg-light-secondary'
                       : stageState === 'thinking'
@@ -224,6 +250,19 @@ export function VoiceStage({
             </div>
 
             <div className="flex items-center gap-gutter-sm">
+              {stageState === 'speaking' && (
+                <button
+                  id="btn-interrupt-kai"
+                  type="button"
+                  onClick={onInterruptSpeech}
+                  title="Interrupt Kai and take the floor"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-light-primary/40 bg-light-surface-container-low text-light-primary font-label text-label-sm whitespace-nowrap shrink-0 hover:bg-light-surface-container transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2"
+                >
+                  <Square className="w-3 h-3 fill-current" strokeWidth={2} aria-hidden="true" />
+                  <span>Stop</span>
+                </button>
+              )}
+
               <button
                 id="btn-mic-mute"
                 type="button"
@@ -292,6 +331,8 @@ export function VoiceStage({
         >
           {messages.map((msg) => {
             const isKai = msg.sender === 'kai';
+            const isActiveSpeaking =
+              isKai && stageState === 'speaking' && msg.id === speakingMessageId;
             return (
               <div
                 key={msg.id}
@@ -306,18 +347,36 @@ export function VoiceStage({
                   <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
                     {msg.time}
                   </span>
+                  {isActiveSpeaking && (
+                    <span className="font-label text-label-sm text-light-primary">
+                      · Speaking
+                    </span>
+                  )}
                 </div>
                 <div
                   className={
                     msg.isError
                       ? 'rounded-lg bg-light-error-container border border-light-error/30 px-gutter-md py-3 text-light-on-error-container font-body text-body-md text-pretty'
                       : isKai
-                        ? 'rounded-lg bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-3 text-light-on-surface font-body text-body-md text-pretty'
+                        ? `rounded-lg bg-light-surface-container-low border border-light-outline-variant px-gutter-md py-3 text-light-on-surface font-body text-body-md text-pretty transition-shadow duration-150 ${
+                            isActiveSpeaking ? 'speaking-bubble-active' : ''
+                          }`
                         : 'rounded-lg bg-light-primary text-light-on-primary px-gutter-md py-3 font-body text-body-md text-pretty'
                   }
                 >
                   {msg.text}
                 </div>
+                {msg.isError && msg.retryText && (
+                  <button
+                    type="button"
+                    disabled={isThinking}
+                    onClick={() => onRetryMessage(msg.retryText as string)}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-light-error/40 bg-light-surface-container-lowest text-light-error font-label text-label-sm hover:bg-light-error-container/60 transition-colors duration-150 cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                    <span>Retry</span>
+                  </button>
+                )}
                 {isKai && msg.booking && (
                   <BookingConfirmationCard
                     booking={msg.booking}
@@ -328,6 +387,34 @@ export function VoiceStage({
               </div>
             );
           })}
+
+          {(isListening || interimTranscript) && (
+            <div
+              id="interim-transcript-bubble"
+              className="message-enter flex flex-col items-end self-end gap-gutter-xs max-w-[85%]"
+            >
+              <div className="flex items-center gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-secondary">
+                  Guest · Live
+                </span>
+              </div>
+              <div className="rounded-lg border border-dashed border-light-secondary/60 bg-light-surface-container-lowest px-gutter-md py-3 text-light-on-surface font-body text-body-md text-pretty">
+                {interimTranscript ? (
+                  <>
+                    <span>{interimTranscript}</span>
+                    <span
+                      className="interim-caret inline-block w-0.5 h-4 bg-light-secondary align-middle ml-1 rounded-full"
+                      aria-hidden="true"
+                    />
+                  </>
+                ) : (
+                  <span className="text-light-on-surface-variant italic">
+                    Listening for your voice…
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {isThinking && (
             <div className="message-enter flex flex-col items-start gap-gutter-xs max-w-[85%]">
@@ -360,30 +447,57 @@ export function VoiceStage({
                 Try saying as a guest:
               </span>
 
-              <button
-                id="btn-ambience-toggle"
-                type="button"
-                aria-pressed={isAmbienceEnabled}
-                disabled={!isAudioEnabled}
-                onClick={onToggleAmbience}
-                title={
-                  !isAudioEnabled
-                    ? 'Unmute voice to enable ocean ambience'
-                    : isAmbienceEnabled
-                      ? 'Turn off shoreline ocean breeze during calls'
-                      : 'Play subtle shoreline ocean breeze during calls'
-                }
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-label text-label-sm whitespace-nowrap shrink-0 transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 ${
-                  isAmbienceEnabled && isAudioEnabled
-                    ? 'bg-light-secondary/10 text-light-secondary border-light-secondary/40'
-                    : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:text-light-on-surface'
-                }`}
-              >
-                <Waves className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
-                <span>
-                  {isAmbienceEnabled && isAudioEnabled ? 'Ocean Breeze On' : 'Ocean Breeze'}
-                </span>
-              </button>
+              <div className="flex items-center gap-gutter-xs flex-wrap">
+                <button
+                  id="btn-handsfree-toggle"
+                  type="button"
+                  aria-pressed={isHandsFree && speechSupported}
+                  disabled={!speechSupported}
+                  onClick={onToggleHandsFree}
+                  title={
+                    !speechSupported
+                      ? 'Voice dictation is not supported in this browser'
+                      : isHandsFree
+                        ? 'Auto-listen after Kai finishes speaking (on)'
+                        : 'Click to automatically listen after Kai finishes speaking'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-label text-label-sm whitespace-nowrap shrink-0 transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 ${
+                    isHandsFree && speechSupported
+                      ? 'bg-light-primary/10 text-light-primary border-light-primary/40'
+                      : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:text-light-on-surface'
+                  }`}
+                >
+                  <Radio className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                  <span>
+                    {isHandsFree && speechSupported ? 'Hands-Free On' : 'Hands-Free'}
+                  </span>
+                </button>
+
+                <button
+                  id="btn-ambience-toggle"
+                  type="button"
+                  aria-pressed={isAmbienceEnabled}
+                  disabled={!isAudioEnabled}
+                  onClick={onToggleAmbience}
+                  title={
+                    !isAudioEnabled
+                      ? 'Unmute voice to enable ocean ambience'
+                      : isAmbienceEnabled
+                        ? 'Turn off shoreline ocean breeze during calls'
+                        : 'Play subtle shoreline ocean breeze during calls'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-label text-label-sm whitespace-nowrap shrink-0 transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 ${
+                    isAmbienceEnabled && isAudioEnabled
+                      ? 'bg-light-secondary/10 text-light-secondary border-light-secondary/40'
+                      : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant hover:text-light-on-surface'
+                  }`}
+                >
+                  <Waves className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                  <span>
+                    {isAmbienceEnabled && isAudioEnabled ? 'Ocean Breeze On' : 'Ocean Breeze'}
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div
