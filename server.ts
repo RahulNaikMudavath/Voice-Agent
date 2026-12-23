@@ -619,6 +619,144 @@ async function startServer() {
     }
   });
 
+  function extractPartialJsonReply(buffer: string): string {
+    const match = buffer.match(/"reply"\s*:\s*"((?:\\.|[^"\\])*)/);
+    if (!match) return '';
+    try {
+      return JSON.parse(`"${match[1]}"`) as string;
+    } catch {
+      return match[1]
+        .replace(/\\n/g, ' ')
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\');
+    }
+  }
+
+  app.post('/api/kai/respond-stream', async (req, res) => {
+    const startTime = Date.now();
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const sendEvent = (event: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        sendEvent('error', {
+          error:
+            'GEMINI_API_KEY is not configured. Add it to your .env file to talk with Kai live.',
+        });
+        res.end();
+        return;
+      }
+
+      const body = (req.body || {}) as KaiRequestBody;
+      const guestMessage = typeof body.message === 'string' ? body.message.trim() : '';
+      if (!guestMessage) {
+        sendEvent('error', { error: 'Please provide a guest message.' });
+        res.end();
+        return;
+      }
+
+      const scenario = body.scenario ?? {};
+      const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+      const systemInstruction = buildKaiSystemInstruction(scenario, body.language);
+
+      const transcriptContext =
+        history.length > 0
+          ? history
+              .map((m) => `${m.sender === 'kai' ? 'Kai' : 'Guest'}: ${m.text}`)
+              .join('\n')
+          : '';
+
+      const promptInput = transcriptContext
+        ? `Recent call transcript:\n${transcriptContext}\n\nNew guest request: ${guestMessage}`
+        : `Guest request: ${guestMessage}`;
+
+      const stream = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: promptInput,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        stream: true,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: {
+                type: 'string',
+                description:
+                  'Kai spoken response to the guest (1-2 warm, concise sentences).',
+              },
+              action: {
+                type: 'string',
+                description: 'Concise front desk PMS action logged (max 8 words).',
+              },
+              suiteStatus: {
+                type: 'string',
+                description: 'Optional updated short suite status label (2-4 words).',
+              },
+              sentiment: KAI_SENTIMENT_SCHEMA,
+              followUpPrompts: KAI_FOLLOWUPS_SCHEMA,
+              toolCalls: KAI_TOOL_CALLS_SCHEMA,
+              escalation: KAI_ESCALATION_SCHEMA,
+              booking: KAI_BOOKING_SCHEMA,
+              bookingMutation: KAI_MUTATION_SCHEMA,
+            },
+            required: ['reply', 'action'],
+          },
+        },
+      });
+
+      let fullBuffer = '';
+      let emittedReply = '';
+      let firstByteMs: number | null = null;
+
+      for await (const ev of stream) {
+        if (res.writableEnded) break;
+        const delta = (ev as { event_type?: string; delta?: { type?: string; text?: string } });
+        if (delta.event_type === 'step.delta' && delta.delta?.type === 'text' && delta.delta.text) {
+          fullBuffer += delta.delta.text;
+          const partial = extractPartialJsonReply(fullBuffer);
+          if (partial && partial !== emittedReply) {
+            if (firstByteMs === null) firstByteMs = Date.now() - startTime;
+            emittedReply = partial;
+            sendEvent('delta', { text: emittedReply, firstByteMs });
+          }
+        }
+      }
+
+      if (!fullBuffer.trim()) {
+        sendEvent('error', {
+          error: 'Receptionist stream returned an empty response. Please try again.',
+        });
+        res.end();
+        return;
+      }
+
+      const formatted = formatKaiResponse(fullBuffer.trim(), Date.now() - startTime);
+      sendEvent('done', {
+        ...persistKaiOutcome(scenario.guestName, formatted),
+        firstByteMs,
+      });
+      res.end();
+    } catch (error: unknown) {
+      const msg =
+        (error as { message?: string })?.message ||
+        'Unable to stream response from Kai right now.';
+      console.error('[/api/kai/respond-stream] error:', msg);
+      sendEvent('error', { error: msg });
+      res.end();
+    }
+  });
+
   app.post('/api/kai/respond-audio', async (req, res) => {
     const startTime = Date.now();
     try {
