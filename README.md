@@ -326,6 +326,32 @@ Accepts a base64-encoded spoken audio clip (`audio/webm`, `audio/wav`, `audio/mp
 
 Generates a concise 2-sentence English shift-log recap from the completed call transcript, bookings, and escalation status (used to enrich `CallSummaryCard` asynchronously).
 
+### `POST /api/kai/respond-stream`
+
+Streams Kai’s reply progressively over **Server-Sent Events (`text/event-stream`)** using `ai.interactions.create({ stream: true })`, emitting `delta` events with partial `"reply"` text and a final `done` event containing the full PMS-persisted payload + `firstByteMs` (TTFT).
+
+### Twilio Voice Telephony (`server/twilio.ts`)
+
+Point a Twilio Phone Number’s **Voice Webhook** to `POST <your-public-url>/api/twilio/voice` to let guests dial Kai from a real phone:
+
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `POST` | `/api/twilio/voice` | Answers inbound call with greeting + `<Gather input="speech">` TwiML |
+| `POST` | `/api/twilio/gather` | Transcribes caller speech, invokes Kai + `pmsStore`, replies via `<Say>` |
+| `GET` | `/api/twilio/status` | Reports Twilio configuration & webhook URLs |
+
+Optional env vars: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TWILIO_VOICE`, `TWILIO_LANGUAGE`.
+
+### Deployment & CI
+
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Automatically runs `npm install`, `npm run lint`, and `npm run build` on every push & PR to `main`.
+- **Docker (`Dockerfile`):** Multi-stage Node 20 Alpine build:
+  ```bash
+  docker build -t kaimana-voice-agent .
+  docker run -p 3000:3000 -e GEMINI_API_KEY="your_key" kaimana-voice-agent
+  ```
+- **Render (`render.yaml`):** Connect this repo on Render and set `GEMINI_API_KEY` for automatic deploys on every push to `main`.
+
 ### Mock PMS Inventory Endpoints (`server/pmsStore.ts`)
 
 | Method | Endpoint | Purpose |
@@ -391,8 +417,8 @@ Every feature or fix is developed on a dedicated branch and merged back into `ma
 - `feat/post-call-summary` — post-call summary card, `POST /api/kai/summarize`, copy summary, and `.txt` transcript export
 - `feat/mock-pms-database` — persistent JSON-backed PMS store (`server/pmsStore.ts`), slot conflict detection, REST APIs, and Live Resort Inventory UI
 - `chore/polish-and-docs` — Vite `import.meta.dirname` fix, `esbuild` peer alignment, and README sync
+- `feat/gemini-live-audio` — SSE token streaming (`/api/kai/respond-stream`) with live TTFT latency
+- `feat/twilio-telephony` — Twilio Voice TwiML webhooks (`server/twilio.ts`) connected to Kai and `pmsStore`
+- `ci/github-actions-and-deploy` — GitHub Actions CI, multi-stage `Dockerfile`, `.dockerignore`, and `render.yaml`
 
-**Upcoming Ideas:**
-- **Streaming Audio (Gemini Live API)** — Sub-second bidirectional voice streaming replacing browser TTS/STT.
-- **Telephony Integration** — Connect Twilio / SIP trunk for real phone calls into Kai.
-- **Cloud Deployment** — Hosted demo link with CI checks.
+All core and stretch roadmap milestones are complete!
