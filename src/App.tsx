@@ -31,10 +31,63 @@ interface ScenarioSessionState {
   suiteStatus: string;
   guestNameOverride: string | null;
   selectedUnit: string;
+  checkInDate: string;
+  checkOutDate: string;
   sentiment: GuestSentiment;
   followUpPrompts: string[] | null;
   toolTrace: ToolTraceItem[];
   escalation: EscalationAlert | null;
+}
+
+function formatStayDates(checkIn: string, checkOut: string): {
+  shortLabel: string | null;
+  folioLabel: string;
+  promptLabel: string;
+} {
+  if (!checkIn && !checkOut) {
+    return {
+      shortLabel: null,
+      folioLabel: 'Flexible',
+      promptLabel: 'Flexible',
+    };
+  }
+
+  const fmtShort = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+  const fmtFull = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  };
+
+  if (checkIn && checkOut) {
+    const inMs = new Date(`${checkIn}T00:00:00`).getTime();
+    const outMs = new Date(`${checkOut}T00:00:00`).getTime();
+    const nights = Math.max(0, Math.round((outMs - inMs) / 86400000));
+    const nightsSuffix = nights > 0 ? ` · ${nights}n` : '';
+    const nightsWord = nights > 0 ? ` (${nights} ${nights === 1 ? 'night' : 'nights'})` : '';
+    return {
+      shortLabel: `${fmtShort(checkIn)} – ${fmtShort(checkOut)}${nightsSuffix}`,
+      folioLabel: `${fmtShort(checkIn)} – ${fmtShort(checkOut)}${nightsWord}`,
+      promptLabel: `${fmtFull(checkIn)} to ${fmtFull(checkOut)}${nightsWord}`,
+    };
+  }
+
+  const single = checkIn || checkOut;
+  const tag = checkIn ? 'Check-in' : 'Check-out';
+  return {
+    shortLabel: `${tag} ${fmtShort(single)}`,
+    folioLabel: `${tag}: ${fmtShort(single)}`,
+    promptLabel: `${tag} on ${fmtFull(single)}`,
+  };
 }
 import {
   playActionConfirmChime,
@@ -170,6 +223,9 @@ export default function App() {
   const [suiteStatus, setSuiteStatus] = useState<string>(SCENARIOS[0].status);
   const [guestNameOverride, setGuestNameOverride] = useState<string | null>(null);
   const [selectedUnit, setSelectedUnit] = useState<string>('');
+  const [checkInDate, setCheckInDate] = useState<string>('');
+  const [checkOutDate, setCheckOutDate] = useState<string>('');
+  const [datesPulseKey, setDatesPulseKey] = useState<number>(0);
   const [sentiment, setSentiment] = useState<GuestSentiment>('warm');
   const [followUpPrompts, setFollowUpPrompts] = useState<string[] | null>(null);
   const [toolTrace, setToolTrace] = useState<ToolTraceItem[]>([]);
@@ -1005,6 +1061,8 @@ export default function App() {
       setSuiteStatus(currentScenario.status);
       setGuestNameOverride(null);
       setSelectedUnit('');
+      setCheckInDate('');
+      setCheckOutDate('');
       setSentiment('warm');
       setFollowUpPrompts(null);
       setToolTrace([]);
@@ -1051,6 +1109,17 @@ export default function App() {
       : `${namePart} · Unit not selected`;
   }, [currentScenario.guestName, guestNameOverride, selectedUnit]);
 
+  const stayDatesInfo = useMemo(
+    () => formatStayDates(checkInDate, checkOutDate),
+    [checkInDate, checkOutDate]
+  );
+
+  const handleDatesChange = useCallback((nextIn: string, nextOut: string) => {
+    setCheckInDate(nextIn);
+    setCheckOutDate(nextOut);
+    setDatesPulseKey((k) => k + 1);
+  }, []);
+
   useEffect(() => {
     scenarioSessionsRef.current[currentScenario.id] = {
       messages,
@@ -1058,12 +1127,16 @@ export default function App() {
       suiteStatus,
       guestNameOverride,
       selectedUnit,
+      checkInDate,
+      checkOutDate,
       sentiment,
       followUpPrompts,
       toolTrace,
       escalation,
     };
   }, [
+    checkInDate,
+    checkOutDate,
     currentScenario.id,
     escalation,
     folioActions,
@@ -1288,6 +1361,7 @@ export default function App() {
       appendMessage,
       speakText,
       startCall,
+      stayDatesInfo.promptLabel,
       stopListening,
       stopSpeech,
       triggerBookingHighlight,
@@ -1326,7 +1400,7 @@ export default function App() {
           scenario: {
             title: currentScenario.title,
             guestName: activeGuestName,
-            dates: currentScenario.dates,
+            dates: stayDatesInfo.promptLabel,
             status: suiteStatus,
             existingActions: folioActions,
             bookings: syncedBookings.map(({ booking }) => ({
@@ -1543,6 +1617,7 @@ export default function App() {
       messages,
       speakText,
       startCall,
+      stayDatesInfo.promptLabel,
       stopListening,
       stopSpeech,
       suiteStatus,
@@ -1588,7 +1663,7 @@ export default function App() {
             scenario: {
               title: currentScenario.title,
               guestName: activeGuestName,
-              dates: currentScenario.dates,
+              dates: stayDatesInfo.promptLabel,
               status: suiteStatus,
               existingActions: folioActions,
               bookings: syncedBookings.map(({ booking }) => ({
@@ -2244,6 +2319,8 @@ export default function App() {
       setSuiteStatus(nextStatus);
       setGuestNameOverride(saved?.guestNameOverride ?? null);
       setSelectedUnit(saved?.selectedUnit ?? '');
+      setCheckInDate(saved?.checkInDate ?? '');
+      setCheckOutDate(saved?.checkOutDate ?? '');
       setSentiment(saved?.sentiment ?? 'warm');
       setFollowUpPrompts(saved?.followUpPrompts ?? null);
       setToolTrace(saved?.toolTrace ?? []);
@@ -2372,6 +2449,8 @@ export default function App() {
     setSuiteStatus(currentScenario.status);
     setGuestNameOverride(null);
     setSelectedUnit('');
+    setCheckInDate('');
+    setCheckOutDate('');
     setSentiment('warm');
     setFollowUpPrompts(null);
     setToolTrace([]);
@@ -2419,6 +2498,10 @@ export default function App() {
             scenarioBadge={currentScenario.badgeLabel}
             selectedUnit={selectedUnit}
             onUnitChange={setSelectedUnit}
+            checkInDate={checkInDate}
+            checkOutDate={checkOutDate}
+            datesShortLabel={stayDatesInfo.shortLabel}
+            onDatesChange={handleDatesChange}
             inputPlaceholder={activeLanguage.placeholder}
             isRtl={activeLanguage.rtl}
             messages={messages}
@@ -2472,6 +2555,8 @@ export default function App() {
             <FrontDeskPanel
               scenario={currentScenario}
               guestNameDisplay={activeGuestName}
+              datesDisplay={stayDatesInfo.folioLabel}
+              datesPulseKey={datesPulseKey}
               suiteStatus={suiteStatus}
               statusPulseKey={statusPulseKey}
               sentiment={sentiment}

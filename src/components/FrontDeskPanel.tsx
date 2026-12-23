@@ -31,6 +31,8 @@ export interface SyncedBookingEntry {
 interface FrontDeskPanelProps {
   scenario: Scenario;
   guestNameDisplay?: string;
+  datesDisplay?: string;
+  datesPulseKey?: number;
   suiteStatus: string;
   statusPulseKey: number;
   sentiment: GuestSentiment;
@@ -90,6 +92,8 @@ const INVENTORY_LABELS: Record<InventoryCategory, string> = {
 export function FrontDeskPanel({
   scenario,
   guestNameDisplay,
+  datesDisplay,
+  datesPulseKey = 0,
   suiteStatus,
   statusPulseKey,
   sentiment,
@@ -203,7 +207,12 @@ export function FrontDeskPanel({
         )}
 
         <div className="grid grid-cols-2 gap-gutter-sm">
-          <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-1">
+          <div
+            key={`dates-${datesPulseKey}`}
+            className={`rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-1 ${
+              datesPulseKey > 0 ? 'pms-flash' : ''
+            }`}
+          >
             <span className="font-label text-label-sm text-light-on-surface-variant">
               Stay Dates
             </span>
@@ -211,7 +220,7 @@ export function FrontDeskPanel({
               id="folio-dates"
               className="font-body text-body-md text-light-on-surface tabular-nums"
             >
-              {scenario.dates}
+              {datesDisplay || scenario.dates}
             </span>
           </div>
           <div

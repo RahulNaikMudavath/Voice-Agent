@@ -15,7 +15,7 @@ export const SCENARIOS: Scenario[] = [
     icon: 'luggage',
     guestName: 'Guest',
     villaLabel: 'Kaimana Beach Resort',
-    dates: 'Dec 22 – Dec 26',
+    dates: 'Flexible',
     status: 'Awaiting Check-In',
     actions: [],
     initialMessages: [
@@ -67,7 +67,7 @@ export const SCENARIOS: Scenario[] = [
     icon: 'umbrella',
     guestName: 'Guest',
     villaLabel: 'Kaimana Beach Resort',
-    dates: 'Dec 21 – Dec 25',
+    dates: 'Flexible',
     status: 'Awaiting Selection',
     actions: [],
     initialMessages: [
@@ -118,7 +118,7 @@ export const SCENARIOS: Scenario[] = [
     icon: 'utensils',
     guestName: 'Guest',
     villaLabel: 'Kaimana Beach Resort',
-    dates: 'Dec 20 – Dec 24',
+    dates: 'Flexible',
     status: 'Awaiting Selection',
     actions: [],
     initialMessages: [
@@ -169,7 +169,7 @@ export const SCENARIOS: Scenario[] = [
     icon: 'plane-takeoff',
     guestName: 'Guest',
     villaLabel: 'Kaimana Beach Resort',
-    dates: 'Dec 18 – Dec 22',
+    dates: 'Flexible',
     status: 'Awaiting Selection',
     actions: [],
     initialMessages: [
