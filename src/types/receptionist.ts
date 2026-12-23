@@ -17,6 +17,21 @@ export type MessageSender = 'kai' | 'guest';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
 
+export type GuestSentiment = 'warm' | 'neutral' | 'urgent' | 'frustrated';
+
+export interface ToolTraceItem {
+  id: string;
+  tool: string;
+  summary: string;
+  time: string;
+}
+
+export interface EscalationAlert {
+  reason: string;
+  urgency: 'normal' | 'high';
+  time: string;
+}
+
 export interface BookingCardData {
   id: string;
   title: string;

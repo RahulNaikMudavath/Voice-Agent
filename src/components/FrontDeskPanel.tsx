@@ -1,7 +1,24 @@
 import { useState } from 'react';
-import { CalendarCheck2, CheckCircle2, RefreshCw, RotateCcw, Waves, X } from 'lucide-react';
+import {
+  Activity,
+  CalendarCheck2,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  Waves,
+  X,
+} from 'lucide-react';
 import { VILLA_PREVIEW_URL } from '../data/scenarios';
-import type { BookingCardData, Scenario } from '../types/receptionist';
+import type {
+  BookingCardData,
+  EscalationAlert,
+  GuestSentiment,
+  Scenario,
+  ToolTraceItem,
+} from '../types/receptionist';
 
 export interface SyncedBookingEntry {
   messageId: string;
@@ -12,6 +29,9 @@ interface FrontDeskPanelProps {
   scenario: Scenario;
   suiteStatus: string;
   statusPulseKey: number;
+  sentiment: GuestSentiment;
+  escalation: EscalationAlert | null;
+  toolTrace: ToolTraceItem[];
   folioTotal: number;
   folioPulseKey: number;
   syncedBookings: SyncedBookingEntry[];
@@ -19,9 +39,36 @@ interface FrontDeskPanelProps {
   highlightTick: number;
   folioActions: string[];
   latencyLabel: string;
+  onDismissEscalation: () => void;
   onToggleCancelBooking: (messageId: string) => void;
   onResetCall: () => void;
 }
+
+const SENTIMENT_META: Record<
+  GuestSentiment,
+  { label: string; dotClass: string; badgeClass: string }
+> = {
+  warm: {
+    label: 'Warm',
+    dotClass: 'bg-success',
+    badgeClass: 'text-success border-success/30 bg-success/5',
+  },
+  neutral: {
+    label: 'Neutral',
+    dotClass: 'bg-light-secondary',
+    badgeClass: 'text-light-secondary border-light-secondary/30 bg-light-secondary/5',
+  },
+  urgent: {
+    label: 'Urgent',
+    dotClass: 'bg-warning',
+    badgeClass: 'text-warning border-warning/35 bg-warning/10',
+  },
+  frustrated: {
+    label: 'Frustrated',
+    dotClass: 'bg-light-error',
+    badgeClass: 'text-light-error border-light-error/35 bg-light-error-container/60',
+  },
+};
 
 function formatBookingCharge(price?: number): string {
   if (typeof price !== 'number') return '—';
@@ -32,6 +79,9 @@ export function FrontDeskPanel({
   scenario,
   suiteStatus,
   statusPulseKey,
+  sentiment,
+  escalation,
+  toolTrace,
   folioTotal,
   folioPulseKey,
   syncedBookings,
@@ -39,10 +89,13 @@ export function FrontDeskPanel({
   highlightTick,
   folioActions,
   latencyLabel,
+  onDismissEscalation,
   onToggleCancelBooking,
   onResetCall,
 }: FrontDeskPanelProps) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [isTraceOpen, setIsTraceOpen] = useState(true);
+  const sentimentInfo = SENTIMENT_META[sentiment];
   const confirmedCount = syncedBookings.filter(
     (entry) => entry.booking.status === 'confirmed'
   ).length;
@@ -50,7 +103,7 @@ export function FrontDeskPanel({
   return (
     <aside id="front-desk-panel" className="lg:col-span-5 flex flex-col gap-gutter-md">
       <article className="rounded-lg bg-light-surface-container-low border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
-        <header className="flex items-center justify-between gap-gutter-sm">
+        <header className="flex items-center justify-between gap-gutter-sm flex-wrap">
           <div className="flex flex-col gap-0.5 min-w-0">
             <span className="font-label text-label-sm text-light-primary">
               Live Front Desk Folio
@@ -62,10 +115,61 @@ export function FrontDeskPanel({
               {scenario.guestName}
             </h2>
           </div>
-          <span className="px-gutter-sm py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap shrink-0">
-            {latencyLabel}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+            <span
+              id="folio-sentiment-pill"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-label text-label-sm whitespace-nowrap ${sentimentInfo.badgeClass}`}
+              title="Live guest mood inferred by Kai"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${sentimentInfo.dotClass}`}
+                aria-hidden="true"
+              />
+              <span>{sentimentInfo.label}</span>
+            </span>
+            <span className="px-gutter-sm py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-sm text-light-on-surface tabular-nums whitespace-nowrap">
+              {latencyLabel}
+            </span>
+          </div>
         </header>
+
+        {escalation && (
+          <div
+            id="front-desk-escalation-banner"
+            role="alert"
+            className={`message-enter rounded-md border px-gutter-md py-3 flex items-start justify-between gap-gutter-sm ${
+              escalation.urgency === 'high'
+                ? 'bg-light-error-container border-light-error/45 text-light-on-error-container'
+                : 'bg-warning/10 border-warning/40 text-light-on-surface'
+            }`}
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              <ShieldAlert
+                className={`w-5 h-5 mt-0.5 shrink-0 ${
+                  escalation.urgency === 'high' ? 'text-light-error' : 'text-warning'
+                }`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="font-label text-label-sm">
+                  {escalation.urgency === 'high'
+                    ? 'Urgent Human Handoff'
+                    : 'Manager Follow-Up Requested'}{' '}
+                  · <span className="font-mono tabular-nums">{escalation.time}</span>
+                </span>
+                <span className="font-body text-body-md">{escalation.reason}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onDismissEscalation}
+              className="px-2.5 py-1 rounded-full bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-on-surface whitespace-nowrap shrink-0 hover:bg-light-surface-container cursor-pointer transition-colors duration-150"
+            >
+              Handled
+            </button>
+          </div>
+        )}
 
         {!imageFailed ? (
           <img
@@ -242,6 +346,53 @@ export function FrontDeskPanel({
             ))}
           </ul>
         </div>
+
+        {toolTrace.length > 0 && (
+          <div className="flex flex-col gap-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest/70 p-gutter-sm">
+            <button
+              id="btn-toggle-tool-trace"
+              type="button"
+              aria-expanded={isTraceOpen}
+              onClick={() => setIsTraceOpen((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-gutter-sm px-1.5 py-0.5 text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                <Activity className="w-3.5 h-3.5 text-light-primary" strokeWidth={2} aria-hidden="true" />
+                <span>Agent Tool Trace</span>
+                <span className="font-mono text-mono-sm tabular-nums text-light-primary">
+                  ({toolTrace.length})
+                </span>
+              </span>
+              {isTraceOpen ? (
+                <ChevronUp className="w-4 h-4 text-light-on-surface-variant" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-light-on-surface-variant" aria-hidden="true" />
+              )}
+            </button>
+            {isTraceOpen && (
+              <ul id="folio-tool-trace" className="flex flex-col gap-1 pt-1 px-1.5">
+                {toolTrace.map((item) => (
+                  <li
+                    key={item.id}
+                    className="message-enter flex items-baseline justify-between gap-2 text-body-md border-t border-light-outline-variant/50 pt-1.5 first:border-t-0 first:pt-0"
+                  >
+                    <div className="flex flex-col min-w-0">
+                      <code className="font-mono text-mono-sm text-light-primary truncate">
+                        {item.tool}()
+                      </code>
+                      <span className="font-body text-body-md text-light-on-surface-variant">
+                        {item.summary}
+                      </span>
+                    </div>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0">
+                      {item.time}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         <footer className="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
           <span className="font-body text-body-md text-light-on-surface-variant">

@@ -7,12 +7,18 @@ import {
   Radio,
   RotateCcw,
   Send,
+  ShieldAlert,
+  Sparkles,
   Square,
   Waves,
 } from 'lucide-react';
 import { KAI_AVATAR_URL } from '../data/scenarios';
 import { BookingConfirmationCard } from './BookingConfirmationCard';
-import type { ChatMessage, QuickPrompt } from '../types/receptionist';
+import type {
+  ChatMessage,
+  EscalationAlert,
+  QuickPrompt,
+} from '../types/receptionist';
 
 export type StageState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
@@ -27,6 +33,8 @@ interface VoiceStageProps {
   isRtl?: boolean;
   messages: ChatMessage[];
   prompts: QuickPrompt[];
+  followUpPrompts: string[] | null;
+  escalation: EscalationAlert | null;
   isCallActive: boolean;
   stageState: StageState;
   isMuted: boolean;
@@ -56,6 +64,7 @@ interface VoiceStageProps {
   onCyclePauseMs: () => void;
   onInterruptSpeech: () => void;
   onSelectPrompt: (prompt: QuickPrompt) => void;
+  onSelectFollowUp: (text: string) => void;
   onSendCustomMessage: (text: string) => void;
   onRetryMessage: (retryText: string) => void;
   onUpdateBooking: (
@@ -88,6 +97,8 @@ export function VoiceStage({
   isRtl = false,
   messages,
   prompts,
+  followUpPrompts,
+  escalation,
   isCallActive,
   stageState,
   isMuted,
@@ -117,6 +128,7 @@ export function VoiceStage({
   onCyclePauseMs,
   onInterruptSpeech,
   onSelectPrompt,
+  onSelectFollowUp,
   onSendCustomMessage,
   onRetryMessage,
   onUpdateBooking,
@@ -501,12 +513,31 @@ export function VoiceStage({
           </div>
         )}
 
+        {escalation && (
+          <div
+            role="status"
+            className="message-enter flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-gutter-md py-2 text-body-md text-light-on-surface"
+          >
+            <ShieldAlert className="w-4 h-4 text-warning shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span>
+              <strong>Front desk notified:</strong> {escalation.reason}
+            </span>
+          </div>
+        )}
+
         {/* Quick Guest Prompts, Ambience Toggle & Custom Input */}
         <div className="flex flex-col gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-gutter-sm flex-wrap">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Try saying as a guest:
+              <span className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant">
+                {followUpPrompts && followUpPrompts.length > 0 ? (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5 text-light-primary" strokeWidth={2} aria-hidden="true" />
+                    <span>Suggested next:</span>
+                  </>
+                ) : (
+                  'Try saying as a guest:'
+                )}
               </span>
 
               <div className="flex items-center gap-gutter-xs flex-wrap">
@@ -577,17 +608,29 @@ export function VoiceStage({
               id="quick-prompts-row"
               className="flex flex-wrap items-center gap-gutter-sm"
             >
-              {prompts.map((prompt) => (
-                <button
-                  key={prompt.id}
-                  type="button"
-                  disabled={isThinking}
-                  onClick={() => onSelectPrompt(prompt)}
-                  className="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 text-left"
-                >
-                  <span>{prompt.label}</span>
-                </button>
-              ))}
+              {followUpPrompts && followUpPrompts.length > 0
+                ? followUpPrompts.map((label, idx) => (
+                    <button
+                      key={`followup-${idx}-${label}`}
+                      type="button"
+                      disabled={isThinking}
+                      onClick={() => onSelectFollowUp(label)}
+                      className="message-enter inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-primary/5 text-light-primary border border-light-primary/30 font-label text-label-sm hover:bg-light-primary/10 transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 text-left"
+                    >
+                      <span>{label}</span>
+                    </button>
+                  ))
+                : prompts.map((prompt) => (
+                    <button
+                      key={prompt.id}
+                      type="button"
+                      disabled={isThinking}
+                      onClick={() => onSelectPrompt(prompt)}
+                      className="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container transition-colors duration-150 ease-out cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 text-left"
+                    >
+                      <span>{prompt.label}</span>
+                    </button>
+                  ))}
             </div>
           </div>
 

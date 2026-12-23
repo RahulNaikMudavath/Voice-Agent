@@ -12,17 +12,24 @@ import type {
   BookingCardData,
   BookingMutation,
   ChatMessage,
+  EscalationAlert,
+  GuestSentiment,
   LanguageCode,
   QuickPrompt,
   RoleView,
   Scenario,
   ScenarioId,
+  ToolTraceItem,
 } from './types/receptionist';
 
 interface ScenarioSessionState {
   messages: ChatMessage[];
   folioActions: string[];
   suiteStatus: string;
+  sentiment: GuestSentiment;
+  followUpPrompts: string[] | null;
+  toolTrace: ToolTraceItem[];
+  escalation: EscalationAlert | null;
 }
 import {
   playActionConfirmChime,
@@ -156,6 +163,10 @@ export default function App() {
   );
   const [folioActions, setFolioActions] = useState<string[]>(SCENARIOS[0].actions);
   const [suiteStatus, setSuiteStatus] = useState<string>(SCENARIOS[0].status);
+  const [sentiment, setSentiment] = useState<GuestSentiment>('warm');
+  const [followUpPrompts, setFollowUpPrompts] = useState<string[] | null>(null);
+  const [toolTrace, setToolTrace] = useState<ToolTraceItem[]>([]);
+  const [escalation, setEscalation] = useState<EscalationAlert | null>(null);
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
   const [highlightTick, setHighlightTick] = useState(0);
   const [statusPulseKey, setStatusPulseKey] = useState(0);
@@ -871,8 +882,21 @@ export default function App() {
       messages,
       folioActions,
       suiteStatus,
+      sentiment,
+      followUpPrompts,
+      toolTrace,
+      escalation,
     };
-  }, [currentScenario.id, folioActions, messages, suiteStatus]);
+  }, [
+    currentScenario.id,
+    escalation,
+    folioActions,
+    followUpPrompts,
+    messages,
+    sentiment,
+    suiteStatus,
+    toolTrace,
+  ]);
 
   // Pulse the Folio Balance card whenever the confirmed total changes
   useEffect(() => {
@@ -988,6 +1012,40 @@ export default function App() {
     });
   }, []);
 
+  const applyTurnInsights = useCallback(
+    (payload: {
+      sentiment?: GuestSentiment;
+      followUpPrompts?: string[];
+      toolCalls?: Array<{ tool: string; summary: string }>;
+      escalation?: { needed: boolean; reason: string; urgency: 'normal' | 'high' };
+    }) => {
+      if (payload.sentiment) {
+        setSentiment(payload.sentiment);
+      }
+      if (payload.followUpPrompts && payload.followUpPrompts.length > 0) {
+        setFollowUpPrompts(payload.followUpPrompts);
+      }
+      if (payload.toolCalls && payload.toolCalls.length > 0) {
+        const nowStamp = formatTime(callSecondsRef.current);
+        const added: ToolTraceItem[] = payload.toolCalls.map((call, idx) => ({
+          id: `trace-${Date.now()}-${idx}-${call.tool}`,
+          tool: call.tool,
+          summary: call.summary,
+          time: nowStamp,
+        }));
+        setToolTrace((prev) => [...added, ...prev].slice(0, 12));
+      }
+      if (payload.escalation?.needed) {
+        setEscalation({
+          reason: payload.escalation.reason,
+          urgency: payload.escalation.urgency,
+          time: formatTime(callSecondsRef.current),
+        });
+      }
+    },
+    []
+  );
+
   const handleSelectPrompt = useCallback(
     (prompt: QuickPrompt) => {
       setMicNotice(null);
@@ -1093,6 +1151,10 @@ export default function App() {
           reply?: string;
           action?: string;
           suiteStatus?: string;
+          sentiment?: GuestSentiment;
+          followUpPrompts?: string[];
+          toolCalls?: Array<{ tool: string; summary: string }>;
+          escalation?: { needed: boolean; reason: string; urgency: 'normal' | 'high' };
           booking?: Omit<BookingCardData, 'id' | 'status'>;
           bookingMutation?: BookingMutation;
           latencyMs?: number;
@@ -1123,6 +1185,7 @@ export default function App() {
         if (data.suiteStatus) {
           updateSuiteStatus(data.suiteStatus);
         }
+        applyTurnInsights(data);
         if (data.action) {
           addFolioAction(data.action);
         } else if (mutationLog) {
@@ -1158,6 +1221,7 @@ export default function App() {
       addFolioAction,
       appendMessage,
       applyBookingMutation,
+      applyTurnInsights,
       currentScenario,
       folioActions,
       messages,
@@ -1234,6 +1298,10 @@ export default function App() {
           reply?: string;
           action?: string;
           suiteStatus?: string;
+          sentiment?: GuestSentiment;
+          followUpPrompts?: string[];
+          toolCalls?: Array<{ tool: string; summary: string }>;
+          escalation?: { needed: boolean; reason: string; urgency: 'normal' | 'high' };
           booking?: Omit<BookingCardData, 'id' | 'status'>;
           bookingMutation?: BookingMutation;
           latencyMs?: number;
@@ -1268,6 +1336,7 @@ export default function App() {
         if (data.suiteStatus) {
           updateSuiteStatus(data.suiteStatus);
         }
+        applyTurnInsights(data);
         if (data.action) {
           addFolioAction(data.action);
         } else if (mutationLog) {
@@ -1303,6 +1372,7 @@ export default function App() {
       addFolioAction,
       appendMessage,
       applyBookingMutation,
+      applyTurnInsights,
       currentScenario,
       folioActions,
       messages,
@@ -1846,6 +1916,10 @@ export default function App() {
       setMessages(nextMessages);
       setFolioActions(nextActions);
       setSuiteStatus(nextStatus);
+      setSentiment(saved?.sentiment ?? 'warm');
+      setFollowUpPrompts(saved?.followUpPrompts ?? null);
+      setToolTrace(saved?.toolTrace ?? []);
+      setEscalation(saved?.escalation ?? null);
       setLatencyLabel('Ready · Live');
       if (isCallActiveRef.current) {
         manualStopRef.current = false;
@@ -1932,6 +2006,10 @@ export default function App() {
     setMessages(currentScenario.initialMessages);
     setFolioActions(currentScenario.actions);
     setSuiteStatus(currentScenario.status);
+    setSentiment('warm');
+    setFollowUpPrompts(null);
+    setToolTrace([]);
+    setEscalation(null);
     setLatencyLabel('Ready · Live');
   }, [currentScenario, endCall]);
 
@@ -1969,6 +2047,8 @@ export default function App() {
             isRtl={activeLanguage.rtl}
             messages={messages}
             prompts={currentScenario.prompts}
+            followUpPrompts={followUpPrompts}
+            escalation={escalation}
             isCallActive={isCallActive}
             stageState={stageState}
             isMuted={isMuted}
@@ -1998,6 +2078,9 @@ export default function App() {
             onCyclePauseMs={handleCyclePauseMs}
             onInterruptSpeech={handleInterruptSpeech}
             onSelectPrompt={handleSelectPrompt}
+            onSelectFollowUp={(text) => {
+              void handleSendCustomMessage(text);
+            }}
             onSendCustomMessage={(text) => {
               void handleSendCustomMessage(text);
             }}
@@ -2014,6 +2097,9 @@ export default function App() {
               scenario={currentScenario}
               suiteStatus={suiteStatus}
               statusPulseKey={statusPulseKey}
+              sentiment={sentiment}
+              escalation={escalation}
+              toolTrace={toolTrace}
               folioTotal={folioTotal}
               folioPulseKey={folioPulseKey}
               syncedBookings={syncedBookings}
@@ -2021,6 +2107,7 @@ export default function App() {
               highlightTick={highlightTick}
               folioActions={folioActions}
               latencyLabel={latencyLabel}
+              onDismissEscalation={() => setEscalation(null)}
               onToggleCancelBooking={handleToggleCancelBooking}
               onResetCall={handleResetCall}
             />
