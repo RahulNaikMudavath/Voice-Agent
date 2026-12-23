@@ -309,16 +309,77 @@ Style Guidelines:
 - Populate "escalation" with needed=true ONLY for complaints, medical/safety issues, billing/refund disputes, large group events (10+ guests), or explicit requests for a human manager.`;
 }
 
+function stripJsonCodeFences(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+}
+
+function extractJsonStringField(buffer: string, key: string): string | undefined {
+  const regex = new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)`);
+  const match = buffer.match(regex);
+  if (!match) return undefined;
+  try {
+    const decoded = JSON.parse(`"${match[1]}"`) as string;
+    return decoded.trim() || undefined;
+  } catch {
+    const cleaned = match[1]
+      .replace(/\\n/g, ' ')
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, '\\')
+      .trim();
+    return cleaned || undefined;
+  }
+}
+
+function sanitizeSpokenReply(rawReply: string): string {
+  const trimmed = stripJsonCodeFences(rawReply);
+  if (
+    /^\s*\{/.test(trimmed) ||
+    /"(?:action|suiteStatus|followUpPrompts|toolCalls|sentiment|bookingMutation)"\s*:/.test(
+      trimmed
+    )
+  ) {
+    const rescued = extractJsonStringField(trimmed, 'reply');
+    if (rescued) return rescued;
+    return 'I received your request and logged it with the front desk. Could you repeat anything else you need?';
+  }
+  return trimmed;
+}
+
 function formatKaiResponse(raw: string, latencyMs: number) {
+  const cleanedRaw = stripJsonCodeFences(raw);
   let parsed: KaiResponsePayload;
   try {
-    parsed = JSON.parse(raw) as KaiResponsePayload;
+    parsed = JSON.parse(cleanedRaw) as KaiResponsePayload;
   } catch {
+    // Recover cleanly if JSON was truncated (e.g., long Unicode scripts like Telugu/Hindi)
+    // so raw JSON metadata NEVER leaks into Kai's spoken bubble.
+    const rescuedReply = extractJsonStringField(cleanedRaw, 'reply');
+    const rescuedAction = extractJsonStringField(cleanedRaw, 'action');
+    const rescuedStatus = extractJsonStringField(cleanedRaw, 'suiteStatus');
+    const rescuedName = extractJsonStringField(cleanedRaw, 'detectedGuestName');
+    const rescuedSentiment = extractJsonStringField(cleanedRaw, 'sentiment');
     parsed = {
-      reply: raw,
-      action: 'Logged guest request to resort PMS',
+      reply: rescuedReply || sanitizeSpokenReply(cleanedRaw),
+      action: rescuedAction || 'Logged guest request to resort PMS',
+      suiteStatus: rescuedStatus,
+      detectedGuestName: rescuedName,
+      sentiment:
+        rescuedSentiment === 'warm' ||
+        rescuedSentiment === 'neutral' ||
+        rescuedSentiment === 'urgent' ||
+        rescuedSentiment === 'frustrated'
+          ? rescuedSentiment
+          : 'warm',
     };
   }
+
+  parsed.reply = sanitizeSpokenReply(
+    typeof parsed.reply === 'string' ? parsed.reply : ''
+  );
 
   const validBooking =
     parsed.booking &&
@@ -602,7 +663,7 @@ async function startServer() {
         model: KAI_MODEL,
         input: promptInput,
         system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'low' },
+        generation_config: { thinking_level: 'low', max_output_tokens: 1024 },
         store: false,
         response_format: {
           type: 'text',
@@ -720,7 +781,7 @@ async function startServer() {
         model: KAI_MODEL,
         input: promptInput,
         system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'low' },
+        generation_config: { thinking_level: 'low', max_output_tokens: 1024 },
         stream: true,
         store: false,
         response_format: {
@@ -842,7 +903,7 @@ async function startServer() {
           { type: 'audio', data: audioBase64, mime_type: mimeType },
         ],
         system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'low' },
+        generation_config: { thinking_level: 'low', max_output_tokens: 1024 },
         store: false,
         response_format: {
           type: 'text',

@@ -187,6 +187,24 @@ function getMicAccessErrorMessage(err: unknown): string {
   return 'Could not access your microphone. Check browser permissions or type your request below.';
 }
 
+function cleanReplyText(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    /^\s*\{/.test(trimmed) ||
+    /"(?:action|suiteStatus|followUpPrompts|toolCalls|sentiment)"\s*:/.test(trimmed)
+  ) {
+    const match = trimmed.match(/"reply"\s*:\s*"((?:\\.|[^"\\])*)/);
+    if (match) {
+      try {
+        return JSON.parse(`"${match[1]}"`) as string;
+      } catch {
+        return match[1].replace(/\\n/g, ' ').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      }
+    }
+  }
+  return trimmed;
+}
+
 function formatTime(secs: number): string {
   const m = String(Math.floor(secs / 60)).padStart(2, '0');
   const s = String(secs % 60).padStart(2, '0');
@@ -1509,6 +1527,7 @@ export default function App() {
             data.error || 'Unable to reach Kai right now. Please try again.'
           );
         }
+        data.reply = cleanReplyText(data.reply);
 
         if (Array.isArray(data.inventory)) {
           setInventory(data.inventory);
@@ -1706,6 +1725,7 @@ export default function App() {
             data.error || 'Unable to process your voice message right now.'
           );
         }
+        data.reply = cleanReplyText(data.reply);
 
         if (Array.isArray(data.inventory)) {
           setInventory(data.inventory);
