@@ -5,6 +5,11 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { PmsStore } from './server/pmsStore.ts';
+import {
+  appendTwilioMessage,
+  buildGatherTwiml,
+  getTwilioSession,
+} from './server/twilio.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -438,6 +443,7 @@ function normalizeAudioMimeType(raw?: string): string {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: false }));
 
   function persistKaiOutcome(
     guestName: string | undefined,
@@ -923,6 +929,146 @@ ${transcript}`;
       const msg = (error as { message?: string })?.message || 'Summary failed.';
       console.error('[/api/kai/summarize] error:', msg);
       res.status(500).json({ error: msg });
+    }
+  });
+
+  // Twilio Voice Telephony Webhooks (point Twilio Console Voice URL to POST /api/twilio/voice)
+  app.get('/api/twilio/status', (_req, res) => {
+    res.json({
+      configured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
+      voiceWebhook: '/api/twilio/voice',
+      gatherWebhook: '/api/twilio/gather',
+      phoneNumber: process.env.TWILIO_PHONE_NUMBER || null,
+      language: process.env.TWILIO_LANGUAGE || 'en-US',
+      voice: process.env.TWILIO_VOICE || 'Polly.Joanna-Neural',
+    });
+  });
+
+  app.post('/api/twilio/voice', (req, res) => {
+    const callSid = String(req.body?.CallSid || 'demo-call');
+    const greeting =
+      'Aloha and welcome to Kaimana Beach Resort! I am Kai at the front desk. How may I assist with your stay today?';
+    appendTwilioMessage(callSid, 'kai', greeting);
+
+    res.type('text/xml').send(
+      buildGatherTwiml({
+        sayText: greeting,
+        gatherActionUrl: '/api/twilio/gather',
+        language: process.env.TWILIO_LANGUAGE || 'en-US',
+        voice: process.env.TWILIO_VOICE || 'Polly.Joanna-Neural',
+      })
+    );
+  });
+
+  app.post('/api/twilio/gather', async (req, res) => {
+    const callSid = String(req.body?.CallSid || 'demo-call');
+    const fromNumber = String(req.body?.From || 'Phone Caller');
+    const speechResult = String(req.body?.SpeechResult || '').trim();
+    const twLang = process.env.TWILIO_LANGUAGE || 'en-US';
+    const twVoice = process.env.TWILIO_VOICE || 'Polly.Joanna-Neural';
+
+    if (!speechResult) {
+      res.type('text/xml').send(
+        buildGatherTwiml({
+          sayText: 'I am still here whenever you are ready. How may I help you today?',
+          gatherActionUrl: '/api/twilio/gather',
+          language: twLang,
+          voice: twVoice,
+        })
+      );
+      return;
+    }
+
+    if (/\b(goodbye|bye|that'?s all|hang up|thank you very much)\b/i.test(speechResult)) {
+      res.type('text/xml').send(
+        buildGatherTwiml({
+          sayText: 'Mahalo for calling Kaimana Beach Resort. We look forward to welcoming you. Aloha!',
+          gatherActionUrl: '/api/twilio/gather',
+          language: twLang,
+          voice: twVoice,
+          hangup: true,
+        })
+      );
+      return;
+    }
+
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.type('text/xml').send(
+          buildGatherTwiml({
+            sayText: 'Our live concierge service is temporarily unavailable. Please call back shortly.',
+            gatherActionUrl: '/api/twilio/gather',
+            language: twLang,
+            voice: twVoice,
+            hangup: true,
+          })
+        );
+        return;
+      }
+
+      const history = getTwilioSession(callSid);
+      appendTwilioMessage(callSid, 'guest', speechResult);
+
+      const transcriptContext = history
+        .map((m) => `${m.sender === 'kai' ? 'Kai' : 'Guest'}: ${m.text}`)
+        .join('\n');
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: transcriptContext
+          ? `Recent phone call:\n${transcriptContext}\n\nNew caller request: ${speechResult}`
+          : `Caller request: ${speechResult}`,
+        system_instruction: buildKaiSystemInstruction(
+          {
+            title: 'Phone Reception',
+            guestName: fromNumber,
+            dates: 'Phone Inquiry',
+            status: 'Inbound Call',
+          },
+          { code: twLang, label: twLang }
+        ),
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: { type: 'string' },
+              action: { type: 'string' },
+              booking: KAI_BOOKING_SCHEMA,
+              bookingMutation: KAI_MUTATION_SCHEMA,
+            },
+            required: ['reply', 'action'],
+          },
+        },
+      });
+
+      const raw = interaction.output_text?.trim() || '';
+      const formatted = formatKaiResponse(raw, 0);
+      persistKaiOutcome(fromNumber, formatted);
+      appendTwilioMessage(callSid, 'kai', formatted.reply);
+
+      res.type('text/xml').send(
+        buildGatherTwiml({
+          sayText: formatted.reply,
+          gatherActionUrl: '/api/twilio/gather',
+          language: twLang,
+          voice: twVoice,
+        })
+      );
+    } catch (error: unknown) {
+      const msg = (error as { message?: string })?.message || 'Twilio gather failed';
+      console.error('[/api/twilio/gather] error:', msg);
+      res.type('text/xml').send(
+        buildGatherTwiml({
+          sayText: 'I apologize, I had a brief connection issue. Could you repeat that for me?',
+          gatherActionUrl: '/api/twilio/gather',
+          language: twLang,
+          voice: twVoice,
+        })
+      );
     }
   });
 
