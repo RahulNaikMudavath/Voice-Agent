@@ -254,12 +254,17 @@ function buildKaiSystemInstruction(
     Boolean(rawGuestLabel.trim()) &&
     !/^(guest|resort guest|phone caller)\b/i.test(rawGuestLabel.trim());
 
+  const rawDates = scenario.dates?.trim() || '';
+  const hasSelectedDates =
+    Boolean(rawDates) && !/^(flexible|not specified|current stay|phone inquiry)$/i.test(rawDates);
+
   return `You are Kai, the warm, gracious AI Voice Receptionist at Kaimana Beach Resort, a serene luxury oceanfront villa resort in Hawaii.
 
 Current Guest Context:
 - Active scenario: ${scenario.title || 'General Reception'}
 - Guest & Villa: ${rawGuestLabel} (${hasKnownName ? 'name known' : 'name NOT yet known'})
-- Stay Dates: ${scenario.dates || 'Current Stay'}
+- Stay Dates: ${hasSelectedDates ? rawDates : 'Not selected (speak generally)'}
+- Date-Aware Rule: ${hasSelectedDates ? `The guest specifically chose these stay dates (${rawDates}). Tailor your answers directly to those exact dates, days of week, and number of nights (e.g., Friday artisan night market if their stay includes Friday, exact 48-hour cancellation deadline before check-in, check-in/out day guidance, seasonal/weekend tips).` : 'The guest has NOT picked specific stay dates. Speak generally without inventing or assuming check-in/out dates; gently mention they can share dates if they want date-specific advice.'}
 - Suite Status: ${scenario.status || 'Active'}
 - Existing PMS Actions: ${(scenario.existingActions || []).join('; ') || 'None'}
 - Current Reservations on Folio:

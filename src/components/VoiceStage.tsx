@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  CalendarDays,
   Mic,
   MicOff,
   Phone,
@@ -31,6 +32,10 @@ interface VoiceStageProps {
   scenarioBadge: string;
   selectedUnit: string;
   onUnitChange: (unit: string) => void;
+  checkInDate: string;
+  checkOutDate: string;
+  datesShortLabel: string | null;
+  onDatesChange: (checkIn: string, checkOut: string) => void;
   inputPlaceholder: string;
   isRtl?: boolean;
   messages: ChatMessage[];
@@ -97,6 +102,10 @@ export function VoiceStage({
   scenarioBadge,
   selectedUnit,
   onUnitChange,
+  checkInDate,
+  checkOutDate,
+  datesShortLabel,
+  onDatesChange,
   inputPlaceholder,
   isRtl = false,
   messages,
@@ -143,6 +152,7 @@ export function VoiceStage({
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [isCustomUnit, setIsCustomUnit] = useState(false);
   const [customUnitDraft, setCustomUnitDraft] = useState('');
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
   const feedRef = useRef<HTMLDivElement | null>(null);
 
   const PRESET_UNITS = [
@@ -342,7 +352,80 @@ export function VoiceStage({
                     </button>
                   </form>
                 )}
+
+                <button
+                  id="btn-dates-picker"
+                  type="button"
+                  aria-expanded={isDatePickerOpen}
+                  onClick={() => setIsDatePickerOpen((prev) => !prev)}
+                  title="Optional: choose your stay dates for date-specific answers"
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border font-label text-label-sm whitespace-nowrap cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/30 ${
+                    datesShortLabel
+                      ? 'bg-light-primary/10 text-light-primary border-light-primary/35'
+                      : 'bg-light-surface-container-low text-light-on-surface border-light-outline-variant hover:bg-light-surface-container'
+                  }`}
+                >
+                  <CalendarDays className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <span>{datesShortLabel || 'Dates (Optional)'}</span>
+                </button>
               </div>
+              {isDatePickerOpen && (
+                <div
+                  id="inline-dates-popover"
+                  className="message-enter mt-1.5 p-2.5 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-end gap-2 flex-wrap"
+                >
+                  <label className="flex flex-col gap-0.5">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Check-in
+                    </span>
+                    <input
+                      id="input-checkin-date"
+                      type="date"
+                      value={checkInDate}
+                      onChange={(e) => {
+                        const nextIn = e.target.value;
+                        const nextOut =
+                          checkOutDate && nextIn && checkOutDate < nextIn
+                            ? ''
+                            : checkOutDate;
+                        onDatesChange(nextIn, nextOut);
+                      }}
+                      className="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-1 font-mono text-mono-sm text-light-on-surface focus:outline-none focus:border-light-primary"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Check-out
+                    </span>
+                    <input
+                      id="input-checkout-date"
+                      type="date"
+                      min={checkInDate || undefined}
+                      value={checkOutDate}
+                      onChange={(e) => onDatesChange(checkInDate, e.target.value)}
+                      className="rounded-sm bg-light-surface-container-lowest border border-light-outline-variant px-2 py-1 font-mono text-mono-sm text-light-on-surface focus:outline-none focus:border-light-primary"
+                    />
+                  </label>
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    {(checkInDate || checkOutDate) && (
+                      <button
+                        type="button"
+                        onClick={() => onDatesChange('', '')}
+                        className="px-2.5 py-1 rounded-full font-label text-label-sm text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container/50 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsDatePickerOpen(false)}
+                      className="px-3 py-1 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
