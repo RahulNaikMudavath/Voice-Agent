@@ -16,6 +16,7 @@ import type {
   ChatMessage,
   EscalationAlert,
   GuestSentiment,
+  InventorySlot,
   LanguageCode,
   QuickPrompt,
   RoleView,
@@ -169,6 +170,7 @@ export default function App() {
   const [followUpPrompts, setFollowUpPrompts] = useState<string[] | null>(null);
   const [toolTrace, setToolTrace] = useState<ToolTraceItem[]>([]);
   const [escalation, setEscalation] = useState<EscalationAlert | null>(null);
+  const [inventory, setInventory] = useState<InventorySlot[]>([]);
   const [callSummary, setCallSummary] = useState<CallSummaryData | null>(null);
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const summaryRequestIdRef = useRef(0);
@@ -246,6 +248,20 @@ export default function App() {
   useEffect(() => {
     languageCodeRef.current = languageCode;
   }, [languageCode]);
+
+  // Load persistent mock PMS inventory on boot
+  useEffect(() => {
+    void fetch('/api/pms/inventory')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { slots?: InventorySlot[] } | null) => {
+        if (data?.slots && Array.isArray(data.slots)) {
+          setInventory(data.slots);
+        }
+      })
+      .catch(() => {
+        // Offline / static preview mode
+      });
+  }, []);
 
   // Pre-warm speechSynthesis voices list (loads asynchronously on Chrome/Edge)
   useEffect(() => {
@@ -1182,6 +1198,25 @@ export default function App() {
         const kaiMsg = appendMessage('kai', prompt.reply, 1, false, prompt.booking);
         if (kaiMsg.booking) {
           triggerBookingHighlight(kaiMsg.booking.id);
+          void fetch('/api/pms/bookings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: kaiMsg.booking.id,
+              guestName: currentScenario.guestName,
+              title: kaiMsg.booking.title,
+              location: kaiMsg.booking.location,
+              time: kaiMsg.booking.time,
+              price: kaiMsg.booking.price,
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((resData: { inventory?: InventorySlot[] } | null) => {
+              if (resData?.inventory) setInventory(resData.inventory);
+            })
+            .catch(() => {
+              // Ignore persistence errors in offline demo mode
+            });
         }
         if (prompt.scenarioStatus) {
           updateSuiteStatus(prompt.scenarioStatus);
@@ -1268,6 +1303,7 @@ export default function App() {
           escalation?: { needed: boolean; reason: string; urgency: 'normal' | 'high' };
           booking?: Omit<BookingCardData, 'id' | 'status'>;
           bookingMutation?: BookingMutation;
+          inventory?: InventorySlot[];
           latencyMs?: number;
           error?: string;
         };
@@ -1276,6 +1312,10 @@ export default function App() {
           throw new Error(
             data.error || 'Unable to reach Kai right now. Please try again.'
           );
+        }
+
+        if (Array.isArray(data.inventory)) {
+          setInventory(data.inventory);
         }
 
         let mutationLog: string | null = null;
@@ -1415,6 +1455,7 @@ export default function App() {
           escalation?: { needed: boolean; reason: string; urgency: 'normal' | 'high' };
           booking?: Omit<BookingCardData, 'id' | 'status'>;
           bookingMutation?: BookingMutation;
+          inventory?: InventorySlot[];
           latencyMs?: number;
           error?: string;
         };
@@ -1423,6 +1464,10 @@ export default function App() {
           throw new Error(
             data.error || 'Unable to process your voice message right now.'
           );
+        }
+
+        if (Array.isArray(data.inventory)) {
+          setInventory(data.inventory);
         }
 
         if (data.transcript) {
@@ -2070,24 +2115,42 @@ export default function App() {
       );
       if (updatedBookingId) {
         triggerBookingHighlight(updatedBookingId);
+        void fetch(`/api/pms/bookings/${encodeURIComponent(updatedBookingId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            operation: 'update',
+            time: updates.time,
+            guestName: currentScenario.guestName,
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((resData: { inventory?: InventorySlot[] } | null) => {
+            if (resData?.inventory) setInventory(resData.inventory);
+          })
+          .catch(() => {
+            // Ignore offline errors
+          });
       }
       if (updatedTitle) {
         addFolioAction(`Updated ${updatedTitle} · ${updates.time}`);
       }
     },
-    [addFolioAction, triggerBookingHighlight]
+    [addFolioAction, currentScenario.guestName, triggerBookingHighlight]
   );
 
   const handleToggleCancelBooking = useCallback(
     (messageId: string) => {
       let logText = '';
       let targetBookingId = '';
+      let targetOp: 'cancel' | 'restore' = 'cancel';
       setMessages((prev) =>
         prev.map((m) => {
           if (m.id !== messageId || !m.booking) return m;
           targetBookingId = m.booking.id;
           const nextStatus =
             m.booking.status === 'cancelled' ? 'confirmed' : 'cancelled';
+          targetOp = nextStatus === 'cancelled' ? 'cancel' : 'restore';
           logText =
             nextStatus === 'cancelled'
               ? `Cancelled ${m.booking.title}`
@@ -2103,12 +2166,27 @@ export default function App() {
       );
       if (targetBookingId) {
         triggerBookingHighlight(targetBookingId);
+        void fetch(`/api/pms/bookings/${encodeURIComponent(targetBookingId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            operation: targetOp,
+            guestName: currentScenario.guestName,
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((resData: { inventory?: InventorySlot[] } | null) => {
+            if (resData?.inventory) setInventory(resData.inventory);
+          })
+          .catch(() => {
+            // Ignore offline errors
+          });
       }
       if (logText) {
         addFolioAction(logText);
       }
     },
-    [addFolioAction, triggerBookingHighlight]
+    [addFolioAction, currentScenario.guestName, triggerBookingHighlight]
   );
 
   const handleResetCall = useCallback(() => {
@@ -2128,6 +2206,14 @@ export default function App() {
     setToolTrace([]);
     setEscalation(null);
     setLatencyLabel('Ready · Live');
+    void fetch('/api/pms/reset', { method: 'POST' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((resData: { slots?: InventorySlot[] } | null) => {
+        if (resData?.slots) setInventory(resData.slots);
+      })
+      .catch(() => {
+        // Ignore offline errors
+      });
   }, [currentScenario, endCall]);
 
   const stageState: StageState = isListening
@@ -2217,6 +2303,7 @@ export default function App() {
               sentiment={sentiment}
               escalation={escalation}
               toolTrace={toolTrace}
+              inventory={inventory}
               folioTotal={folioTotal}
               folioPulseKey={folioPulseKey}
               syncedBookings={syncedBookings}

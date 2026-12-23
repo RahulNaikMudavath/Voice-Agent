@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Database,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -16,6 +17,8 @@ import type {
   BookingCardData,
   EscalationAlert,
   GuestSentiment,
+  InventoryCategory,
+  InventorySlot,
   Scenario,
   ToolTraceItem,
 } from '../types/receptionist';
@@ -32,6 +35,7 @@ interface FrontDeskPanelProps {
   sentiment: GuestSentiment;
   escalation: EscalationAlert | null;
   toolTrace: ToolTraceItem[];
+  inventory: InventorySlot[];
   folioTotal: number;
   folioPulseKey: number;
   syncedBookings: SyncedBookingEntry[];
@@ -75,6 +79,13 @@ function formatBookingCharge(price?: number): string {
   return price === 0 ? 'Comp.' : `$${price}`;
 }
 
+const INVENTORY_LABELS: Record<InventoryCategory, string> = {
+  spa: 'Spa',
+  cabana: 'Cabanas',
+  dining: 'Dining',
+  transfer: 'SUVs',
+};
+
 export function FrontDeskPanel({
   scenario,
   suiteStatus,
@@ -82,6 +93,7 @@ export function FrontDeskPanel({
   sentiment,
   escalation,
   toolTrace,
+  inventory,
   folioTotal,
   folioPulseKey,
   syncedBookings,
@@ -95,6 +107,8 @@ export function FrontDeskPanel({
 }: FrontDeskPanelProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [isTraceOpen, setIsTraceOpen] = useState(true);
+  const [isInventoryOpen, setIsInventoryOpen] = useState(false);
+  const openSlotsCount = inventory.filter((s) => s.status === 'open').length;
   const sentimentInfo = SENTIMENT_META[sentiment];
   const confirmedCount = syncedBookings.filter(
     (entry) => entry.booking.status === 'confirmed'
@@ -390,6 +404,65 @@ export function FrontDeskPanel({
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+        )}
+
+        {inventory.length > 0 && (
+          <div className="flex flex-col gap-gutter-xs rounded-md border border-light-outline-variant bg-light-surface-container-lowest/70 p-gutter-sm">
+            <button
+              id="btn-toggle-inventory"
+              type="button"
+              aria-expanded={isInventoryOpen}
+              onClick={() => setIsInventoryOpen((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-gutter-sm px-1.5 py-0.5 text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
+                <Database className="w-3.5 h-3.5 text-light-secondary" strokeWidth={2} aria-hidden="true" />
+                <span>Live Resort Inventory</span>
+                <span className="font-mono text-mono-sm tabular-nums text-success">
+                  ({openSlotsCount}/{inventory.length} open)
+                </span>
+              </span>
+              {isInventoryOpen ? (
+                <ChevronUp className="w-4 h-4 text-light-on-surface-variant" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-light-on-surface-variant" aria-hidden="true" />
+              )}
+            </button>
+            {isInventoryOpen && (
+              <div id="folio-inventory-grid" className="flex flex-col gap-2 pt-1.5 px-1.5">
+                {(['spa', 'cabana', 'dining', 'transfer'] as InventoryCategory[]).map((cat) => {
+                  const slots = inventory.filter((s) => s.category === cat);
+                  if (slots.length === 0) return null;
+                  return (
+                    <div key={cat} className="flex items-start gap-2 flex-wrap">
+                      <span className="font-label text-label-sm text-light-on-surface-variant w-16 shrink-0 pt-0.5">
+                        {INVENTORY_LABELS[cat]}
+                      </span>
+                      <div className="flex items-center gap-1 flex-wrap flex-1 min-w-0">
+                        {slots.map((slot) => (
+                          <span
+                            key={slot.id}
+                            title={
+                              slot.status === 'booked'
+                                ? `Booked by ${slot.bookedBy || 'guest'}`
+                                : `Open · $${slot.price}`
+                            }
+                            className={`px-2 py-0.5 rounded-full border font-mono text-mono-sm tabular-nums whitespace-nowrap ${
+                              slot.status === 'open'
+                                ? 'bg-success/5 text-success border-success/30'
+                                : 'bg-light-surface-container text-light-on-surface-variant border-light-outline-variant line-through'
+                            }`}
+                          >
+                            {slot.timeOrUnit}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
