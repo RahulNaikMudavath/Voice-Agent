@@ -29,6 +29,7 @@ interface ScenarioSessionState {
   messages: ChatMessage[];
   folioActions: string[];
   suiteStatus: string;
+  guestNameOverride: string | null;
   sentiment: GuestSentiment;
   followUpPrompts: string[] | null;
   toolTrace: ToolTraceItem[];
@@ -138,7 +139,7 @@ function formatTime(secs: number): string {
   return `${m}:${s}`;
 }
 
-const DEFAULT_PAUSE_TO_SEND_MS = 1800;
+const DEFAULT_PAUSE_TO_SEND_MS = 1200;
 const PAUSE_OPTIONS_MS = [1200, 1800, 2500] as const;
 
 export default function App() {
@@ -166,6 +167,7 @@ export default function App() {
   );
   const [folioActions, setFolioActions] = useState<string[]>(SCENARIOS[0].actions);
   const [suiteStatus, setSuiteStatus] = useState<string>(SCENARIOS[0].status);
+  const [guestNameOverride, setGuestNameOverride] = useState<string | null>(null);
   const [sentiment, setSentiment] = useState<GuestSentiment>('warm');
   const [followUpPrompts, setFollowUpPrompts] = useState<string[] | null>(null);
   const [toolTrace, setToolTrace] = useState<ToolTraceItem[]>([]);
@@ -902,7 +904,7 @@ export default function App() {
 
       const instantSummary: CallSummaryData = {
         durationLabel: formatTime(endedDuration),
-        guestName: currentScenario.guestName,
+        guestName: activeGuestName,
         scenarioTitle: currentScenario.title,
         languageLabel: activeLang.label,
         sentiment,
@@ -1004,11 +1006,20 @@ export default function App() {
   );
 
   // Save current scenario state so switching guests preserves active bookings & transcripts
+  const activeGuestName = useMemo(() => {
+    if (!guestNameOverride) return currentScenario.guestName;
+    const parts = currentScenario.guestName.split('·');
+    return parts.length > 1
+      ? `${guestNameOverride} · ${parts.slice(1).join('·').trim()}`
+      : guestNameOverride;
+  }, [currentScenario.guestName, guestNameOverride]);
+
   useEffect(() => {
     scenarioSessionsRef.current[currentScenario.id] = {
       messages,
       folioActions,
       suiteStatus,
+      guestNameOverride,
       sentiment,
       followUpPrompts,
       toolTrace,
@@ -1019,6 +1030,7 @@ export default function App() {
     escalation,
     folioActions,
     followUpPrompts,
+    guestNameOverride,
     messages,
     sentiment,
     suiteStatus,
@@ -1141,11 +1153,15 @@ export default function App() {
 
   const applyTurnInsights = useCallback(
     (payload: {
+      detectedGuestName?: string;
       sentiment?: GuestSentiment;
       followUpPrompts?: string[];
       toolCalls?: Array<{ tool: string; summary: string }>;
       escalation?: { needed: boolean; reason: string; urgency: 'normal' | 'high' };
     }) => {
+      if (payload.detectedGuestName?.trim()) {
+        setGuestNameOverride(payload.detectedGuestName.trim());
+      }
       if (payload.sentiment) {
         setSentiment(payload.sentiment);
       }
@@ -1270,7 +1286,7 @@ export default function App() {
           },
           scenario: {
             title: currentScenario.title,
-            guestName: currentScenario.guestName,
+            guestName: activeGuestName,
             dates: currentScenario.dates,
             status: suiteStatus,
             existingActions: folioActions,
@@ -1294,6 +1310,7 @@ export default function App() {
         type KaiTurnData = {
           reply?: string;
           action?: string;
+          detectedGuestName?: string;
           suiteStatus?: string;
           sentiment?: GuestSentiment;
           followUpPrompts?: string[];
@@ -1477,6 +1494,7 @@ export default function App() {
       }
     },
     [
+      activeGuestName,
       addFolioAction,
       appendMessage,
       applyBookingMutation,
@@ -1530,7 +1548,7 @@ export default function App() {
             },
             scenario: {
               title: currentScenario.title,
-              guestName: currentScenario.guestName,
+              guestName: activeGuestName,
               dates: currentScenario.dates,
               status: suiteStatus,
               existingActions: folioActions,
@@ -1556,6 +1574,7 @@ export default function App() {
           transcript?: string;
           reply?: string;
           action?: string;
+          detectedGuestName?: string;
           suiteStatus?: string;
           sentiment?: GuestSentiment;
           followUpPrompts?: string[];
@@ -2183,6 +2202,7 @@ export default function App() {
       setMessages(nextMessages);
       setFolioActions(nextActions);
       setSuiteStatus(nextStatus);
+      setGuestNameOverride(saved?.guestNameOverride ?? null);
       setSentiment(saved?.sentiment ?? 'warm');
       setFollowUpPrompts(saved?.followUpPrompts ?? null);
       setToolTrace(saved?.toolTrace ?? []);
@@ -2309,6 +2329,7 @@ export default function App() {
     setMessages(currentScenario.initialMessages);
     setFolioActions(currentScenario.actions);
     setSuiteStatus(currentScenario.status);
+    setGuestNameOverride(null);
     setSentiment('warm');
     setFollowUpPrompts(null);
     setToolTrace([]);
@@ -2406,6 +2427,7 @@ export default function App() {
           {role === 'desk' && (
             <FrontDeskPanel
               scenario={currentScenario}
+              guestNameDisplay={activeGuestName}
               suiteStatus={suiteStatus}
               statusPulseKey={statusPulseKey}
               sentiment={sentiment}

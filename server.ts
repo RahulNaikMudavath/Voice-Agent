@@ -16,6 +16,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+const KAI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 
 const pmsStore = new PmsStore(__dirname);
 
@@ -99,6 +100,7 @@ interface KaiResponsePayload {
   transcript?: string;
   reply: string;
   action: string;
+  detectedGuestName?: string;
   suiteStatus?: string;
   sentiment?: 'warm' | 'neutral' | 'urgent' | 'frustrated';
   followUpPrompts?: string[];
@@ -203,6 +205,12 @@ const KAI_TOOL_CALLS_SCHEMA = {
   },
 };
 
+const KAI_GUEST_NAME_SCHEMA = {
+  type: 'string',
+  description:
+    'If the guest tells you their name in this turn, extract their clean name (e.g., "Rahul", "Priya Sharma"). Omit if not mentioned.',
+};
+
 const KAI_ESCALATION_SCHEMA = {
   type: 'object',
   description:
@@ -241,11 +249,16 @@ function buildKaiSystemInstruction(
           .join('\n')
       : 'None yet';
 
+  const rawGuestLabel = scenario.guestName || 'Guest';
+  const hasKnownName =
+    Boolean(rawGuestLabel.trim()) &&
+    !/^(guest|resort guest|phone caller)\b/i.test(rawGuestLabel.trim());
+
   return `You are Kai, the warm, gracious AI Voice Receptionist at Kaimana Beach Resort, a serene luxury oceanfront villa resort in Hawaii.
 
 Current Guest Context:
 - Active scenario: ${scenario.title || 'General Reception'}
-- Guest & Villa: ${scenario.guestName || 'Resort Guest'}
+- Guest & Villa: ${rawGuestLabel} (${hasKnownName ? 'name known' : 'name NOT yet known'})
 - Stay Dates: ${scenario.dates || 'Current Stay'}
 - Suite Status: ${scenario.status || 'Active'}
 - Existing PMS Actions: ${(scenario.existingActions || []).join('; ') || 'None'}
@@ -271,9 +284,10 @@ Style Guidelines:
 - Always speak your "reply" naturally in ${preferredLangLabel} using warm luxury hospitality phrasing (native script for Hindi, Telugu, Kannada, Japanese, Arabic, etc.). If the guest speaks or switches to a different language mid-call, smoothly reply in the guest's language.
 - Keep "action", "suiteStatus", "booking.title", and "booking.location" concise in English so Front Desk PMS staff can read the folio uniformly regardless of the guest's language.
 - Speak naturally as a seasoned luxury hospitality receptionist on a live voice call.
-- Keep replies concise (1–2 crisp, warm sentences, under 45 words) so they sound effortless when read aloud.
-- Address the guest respectfully by last name if known from the Guest & Villa field.
-- Always produce a short, specific Front Desk PMS action log string (max 8 words) summarizing what Kai logged or confirmed for the front desk folio.
+- Keep replies crisp (1–2 warm sentences, under 38 words) for instant spoken playback.
+- ${hasKnownName ? `Address the guest warmly by their name from "${rawGuestLabel}".` : 'The guest has NOT shared their name yet. Never invent or guess a name. Politely ask for their name naturally so you can personalize their stay, while still answering their request.'}
+- Whenever the guest shares their name (e.g. "I'm Rahul" or "My name is Priya"), capture it in "detectedGuestName" and use it going forward.
+- Always produce a short Front Desk PMS "action" (max 7 words).
 - When the guest requests a NEW booking, delivery, hold, or scheduled service, populate the optional "booking" object with concise title, location, time, optional note, and numeric "price" (0 for complimentary). Omit "booking" for informational questions like Wi-Fi or hours.
 - When the guest asks to CHANGE, RESCHEDULE, UPDATE NOTE, CANCEL, or RESTORE an existing reservation listed in "Current Reservations on Folio", populate "bookingMutation" with the matching "targetId", "operation" ("update", "cancel", or "restore"), and updated fields instead of creating a duplicate "booking".
 - When the request meaningfully changes suite status (e.g., early check-in, cabana booked, transfer confirmed, late checkout extended), optionally provide a short 2–4 word "suiteStatus".
@@ -406,10 +420,16 @@ function formatKaiResponse(raw: string, latencyMs: number) {
         }
       : undefined;
 
+  const validDetectedName =
+    typeof parsed.detectedGuestName === 'string' && parsed.detectedGuestName.trim()
+      ? parsed.detectedGuestName.trim().slice(0, 40)
+      : undefined;
+
   return {
     transcript: validTranscript,
     reply: parsed.reply,
     action: parsed.action || 'Logged guest request to resort PMS',
+    detectedGuestName: validDetectedName,
     suiteStatus: validSuiteStatus,
     sentiment: validSentiment,
     followUpPrompts: validFollowUps,
@@ -567,7 +587,7 @@ async function startServer() {
         : `Guest request: ${guestMessage}`;
 
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: KAI_MODEL,
         input: promptInput,
         system_instruction: systemInstruction,
         generation_config: { thinking_level: 'low' },
@@ -588,6 +608,7 @@ async function startServer() {
                 description:
                   'Concise front desk PMS action logged (max 8 words, e.g., "Checked Oceanfront Spa availability for 2:30 PM").',
               },
+              detectedGuestName: KAI_GUEST_NAME_SCHEMA,
               suiteStatus: {
                 type: 'string',
                 description:
@@ -684,7 +705,7 @@ async function startServer() {
         : `Guest request: ${guestMessage}`;
 
       const stream = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: KAI_MODEL,
         input: promptInput,
         system_instruction: systemInstruction,
         generation_config: { thinking_level: 'low' },
@@ -705,6 +726,7 @@ async function startServer() {
                 type: 'string',
                 description: 'Concise front desk PMS action logged (max 8 words).',
               },
+              detectedGuestName: KAI_GUEST_NAME_SCHEMA,
               suiteStatus: {
                 type: 'string',
                 description: 'Optional updated short suite status label (2-4 words).',
@@ -802,7 +824,7 @@ async function startServer() {
         : 'Listen to the attached guest voice clip, transcribe it into "transcript", and respond as Kai.';
 
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: KAI_MODEL,
         input: [
           { type: 'text', text: promptText },
           { type: 'audio', data: audioBase64, mime_type: mimeType },
@@ -830,6 +852,7 @@ async function startServer() {
                 description:
                   'Concise front desk PMS action logged (max 8 words).',
               },
+              detectedGuestName: KAI_GUEST_NAME_SCHEMA,
               suiteStatus: {
                 type: 'string',
                 description: 'Optional updated short suite status label (2-4 words).',
@@ -912,7 +935,7 @@ Transcript:
 ${transcript}`;
 
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: KAI_MODEL,
         input: prompt,
         generation_config: { thinking_level: 'low' },
         store: false,
@@ -947,7 +970,7 @@ ${transcript}`;
   app.post('/api/twilio/voice', (req, res) => {
     const callSid = String(req.body?.CallSid || 'demo-call');
     const greeting =
-      'Aloha and welcome to Kaimana Beach Resort! I am Kai at the front desk. How may I assist with your stay today?';
+      'Aloha and welcome to Kaimana Beach Resort! I am Kai at the front desk. May I know your name and how I can assist you today?';
     appendTwilioMessage(callSid, 'kai', greeting);
 
     res.type('text/xml').send(
@@ -1014,7 +1037,7 @@ ${transcript}`;
         .join('\n');
 
       const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+        model: KAI_MODEL,
         input: transcriptContext
           ? `Recent phone call:\n${transcriptContext}\n\nNew caller request: ${speechResult}`
           : `Caller request: ${speechResult}`,
