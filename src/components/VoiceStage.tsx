@@ -29,6 +29,8 @@ export interface MicNotice {
 
 interface VoiceStageProps {
   scenarioBadge: string;
+  selectedUnit: string;
+  onUnitChange: (unit: string) => void;
   inputPlaceholder: string;
   isRtl?: boolean;
   messages: ChatMessage[];
@@ -93,6 +95,8 @@ const BAR_HEIGHT_CLASSES = [
 
 export function VoiceStage({
   scenarioBadge,
+  selectedUnit,
+  onUnitChange,
   inputPlaceholder,
   isRtl = false,
   messages,
@@ -137,7 +141,15 @@ export function VoiceStage({
 }: VoiceStageProps) {
   const [inputValue, setInputValue] = useState('');
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [isCustomUnit, setIsCustomUnit] = useState(false);
+  const [customUnitDraft, setCustomUnitDraft] = useState('');
   const feedRef = useRef<HTMLDivElement | null>(null);
+
+  const PRESET_UNITS = [
+    'Villa 01', 'Villa 02', 'Villa 03', 'Villa 04', 'Villa 05',
+    'Villa 08', 'Villa 10', 'Villa 12', 'Villa 14', 'Villa 18', 'Villa 21',
+    'Flat 101', 'Flat 102', 'Flat 201', 'Flat 202', 'Flat 301', 'Flat 302', 'Flat 401',
+  ];
 
   useEffect(() => {
     if (feedRef.current) {
@@ -252,6 +264,84 @@ export function VoiceStage({
                 >
                   {scenarioBadge}
                 </span>
+
+                {!isCustomUnit ? (
+                  <select
+                    id="select-unit-number"
+                    aria-label="Choose villa or flat number"
+                    value={
+                      !selectedUnit
+                        ? ''
+                        : PRESET_UNITS.includes(selectedUnit)
+                          ? selectedUnit
+                          : '__custom__'
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__custom__') {
+                        setCustomUnitDraft(selectedUnit);
+                        setIsCustomUnit(true);
+                      } else {
+                        onUnitChange(val);
+                      }
+                    }}
+                    className="px-2.5 py-0.5 rounded-full bg-light-surface-container-low border border-light-outline-variant font-label text-label-sm text-light-on-surface cursor-pointer focus:outline-none focus:ring-2 focus:ring-light-primary/30"
+                  >
+                    <option value="">Select Villa / Flat</option>
+                    <optgroup label="Oceanfront Villas">
+                      {PRESET_UNITS.filter((u) => u.startsWith('Villa')).map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Flats / Suites">
+                      {PRESET_UNITS.filter((u) => u.startsWith('Flat')).map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <option value="__custom__">
+                      {selectedUnit && !PRESET_UNITS.includes(selectedUnit)
+                        ? `${selectedUnit} (Edit…)`
+                        : 'Custom Villa / Flat…'}
+                    </option>
+                  </select>
+                ) : (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = customUnitDraft.trim();
+                      onUnitChange(clean);
+                      setIsCustomUnit(false);
+                    }}
+                    className="inline-flex items-center gap-1"
+                  >
+                    <input
+                      type="text"
+                      autoFocus
+                      value={customUnitDraft}
+                      onChange={(e) => setCustomUnitDraft(e.target.value)}
+                      placeholder="e.g. Flat 504"
+                      aria-label="Enter custom villa or flat number"
+                      className="w-28 px-2.5 py-0.5 rounded-full bg-light-surface-container-lowest border border-light-primary font-label text-label-sm text-light-on-surface focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="px-2 py-0.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm cursor-pointer"
+                    >
+                      Set
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomUnit(false)}
+                      className="px-1.5 py-0.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           </div>

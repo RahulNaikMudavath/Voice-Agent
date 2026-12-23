@@ -13,14 +13,11 @@ export const SCENARIOS: Scenario[] = [
     badgeLabel: 'Villa Arrival',
     subtitle: 'Pre-arrival greeting, luggage hold, and suite readiness.',
     icon: 'luggage',
-    guestName: 'Guest · Villa 14',
-    villaLabel: 'Oceanfront Villa 14 at Kaimana Beach Resort',
+    guestName: 'Guest',
+    villaLabel: 'Kaimana Beach Resort',
     dates: 'Dec 22 – Dec 26',
-    status: 'Inspected · Ready',
-    actions: [
-      'Verified Oceanfront Villa 14 readiness for 11:30 AM',
-      'Assigned luggage hold tag #408 at bell desk',
-    ],
+    status: 'Awaiting Check-In',
+    actions: [],
     initialMessages: [
       {
         id: 'arrival-init-1',
@@ -34,12 +31,12 @@ export const SCENARIOS: Scenario[] = [
         id: 'arrival-p1',
         label: 'Can we check in early at 11:30 AM?',
         reply:
-          'I’ve just checked Oceanfront Villa 14 for you—it’s freshly inspected and ready now. May I have your name so we can have chilled hibiscus tea waiting for you?',
-        action: 'Early check-in confirmed for 11:30 AM',
+          'I’d be happy to arrange early check-in for you at 11:30 AM. May I know your name and preferred villa or flat number so we can prepare it for you?',
+        action: 'Early check-in requested for 11:30 AM',
         scenarioStatus: 'Early Check-In Ready',
         booking: {
           title: 'Early Check-In',
-          location: 'Oceanfront Villa 14',
+          location: 'Front Desk Check-In',
           time: '11:30 AM today',
           note: 'Chilled hibiscus tea welcome setup',
           price: 0,
@@ -49,14 +46,14 @@ export const SCENARIOS: Scenario[] = [
         id: 'arrival-p2',
         label: 'Please hold our bags until sunset.',
         reply:
-          'Of course. I’ve logged a complimentary bell-desk hold under tag #408 and sent your digital key to your phone for whenever you’re ready.',
-        action: 'Digital mobile key dispatched via SMS',
-        scenarioStatus: 'Bags Held · Key Sent',
+          'Of course. I’ve logged a complimentary bell-desk hold and can send your digital key as soon as you share your name and unit number.',
+        action: 'Luggage hold logged at bell desk',
+        scenarioStatus: 'Bags Held · Key Ready',
         booking: {
           title: 'Bell Desk Luggage Hold',
-          location: 'Tag #408 · Main Lobby',
+          location: 'Main Lobby Bell Desk',
           time: 'Until 6:18 PM sunset',
-          note: 'Digital mobile key sent via SMS',
+          note: 'Complimentary hold · Digital key ready',
           price: 0,
         },
       },
@@ -68,14 +65,11 @@ export const SCENARIOS: Scenario[] = [
     badgeLabel: 'Cabana',
     subtitle: 'South Cove cabana, reef gear, and towel service.',
     icon: 'umbrella',
-    guestName: 'Guest · Villa 08',
-    villaLabel: 'Oceanfront Villa 08 at Kaimana Beach Resort',
+    guestName: 'Guest',
+    villaLabel: 'Kaimana Beach Resort',
     dates: 'Dec 21 – Dec 25',
-    status: 'In-House Guest',
-    actions: [
-      'Checked South Cove cabana availability for tomorrow',
-      'Confirmed 2 sets of reef-safe snorkel gear',
-    ],
+    status: 'Awaiting Selection',
+    actions: [],
     initialMessages: [
       {
         id: 'cabana-init-1',
@@ -104,8 +98,8 @@ export const SCENARIOS: Scenario[] = [
         id: 'cabana-p2',
         label: 'Can you add fresh pineapple & sparkling water?',
         reply:
-          'Done—I’ve added a tropical fruit platter and chilled sparkling water to your cabana setup, billed to Villa 08.',
-        action: 'Added refreshment tray to Villa 08 folio',
+          'Done—I’ve added a tropical fruit platter and chilled sparkling water to your cabana setup.',
+        action: 'Added refreshment tray to folio',
         booking: {
           title: 'Refreshment Tray',
           location: 'South Cove Cabana #3',
@@ -122,14 +116,11 @@ export const SCENARIOS: Scenario[] = [
     badgeLabel: 'Sunset Dining',
     subtitle: 'Private terrace dinner, dietary note, and wine pairing.',
     icon: 'utensils',
-    guestName: 'Guest · Villa 21',
-    villaLabel: 'Oceanfront Villa 21 at Kaimana Beach Resort',
+    guestName: 'Guest',
+    villaLabel: 'Kaimana Beach Resort',
     dates: 'Dec 20 – Dec 24',
-    status: 'VIP Anniversary',
-    actions: [
-      'Opened private dining kitchen ticket for 6:30 PM',
-      'Flagged shellfish allergy on guest profile',
-    ],
+    status: 'Awaiting Selection',
+    actions: [],
     initialMessages: [
       {
         id: 'dining-init-1',
@@ -143,14 +134,14 @@ export const SCENARIOS: Scenario[] = [
         id: 'dining-p1',
         label: 'Set up sunset dinner for two at 6:30 PM.',
         reply:
-          'Lovely choice—sunset is at 6:18 PM tonight. I’ve scheduled private terrace service for 6:30 PM at Villa 21 with your shellfish allergy noted for the chef.',
-        action: 'Scheduled In-Villa Dining · 6:30 PM',
+          'Lovely choice—sunset is at 6:18 PM tonight. I’ve scheduled private terrace dining for 6:30 PM. Which villa or flat number should we set it up at?',
+        action: 'Scheduled Private Terrace Dining · 6:30 PM',
         scenarioStatus: 'Dining Scheduled',
         booking: {
           title: 'Private Terrace Dinner',
-          location: 'Oceanfront Villa 21',
+          location: 'Guest Terrace',
           time: '6:30 PM tonight',
-          note: 'Table for 2 · Shellfish allergy flagged',
+          note: 'Table for 2 · Please confirm unit',
           price: 240,
         },
       },
@@ -162,7 +153,7 @@ export const SCENARIOS: Scenario[] = [
         action: 'Sommelier pairing added to dining order',
         booking: {
           title: 'Sommelier Wine Pairing',
-          location: 'Oceanfront Villa 21',
+          location: 'Guest Terrace',
           time: '6:15 PM tonight',
           note: 'Chilled Marlborough Sauvignon Blanc',
           price: 95,
@@ -176,14 +167,11 @@ export const SCENARIOS: Scenario[] = [
     badgeLabel: 'Late Departure',
     subtitle: '4:00 PM checkout extension and airport transfer.',
     icon: 'plane-takeoff',
-    guestName: 'Guest · Villa 05',
-    villaLabel: 'Oceanfront Villa 05 at Kaimana Beach Resort',
+    guestName: 'Guest',
+    villaLabel: 'Kaimana Beach Resort',
     dates: 'Dec 18 – Dec 22',
-    status: 'Departing Today',
-    actions: [
-      'Reviewed evening flight schedule (7:45 PM)',
-      'Verified Departure Lounge shower suite opening',
-    ],
+    status: 'Awaiting Selection',
+    actions: [],
     initialMessages: [
       {
         id: 'checkout-init-1',
@@ -197,12 +185,12 @@ export const SCENARIOS: Scenario[] = [
         id: 'checkout-p1',
         label: 'Can we extend checkout until 4:00 PM?',
         reply:
-          'I’ve extended your checkout for Villa 05 to 2:00 PM complimentary, and reserved our private Departure Lounge shower suite for you from 2:00 PM to 4:30 PM.',
+          'I’ve noted a complimentary extension to 2:00 PM plus our private Departure Lounge shower suite from 2:00 PM to 4:30 PM. Which villa or flat are you checking out of?',
         action: 'Extended checkout to 2:00 PM + Lounge reserved',
         scenarioStatus: 'Extended · 2:00 PM',
         booking: {
           title: 'Late Checkout & Lounge',
-          location: 'Villa 05 & Departure Lounge',
+          location: 'Departure Lounge',
           time: '2:00 PM – 4:30 PM',
           note: 'Complimentary extension + shower suite',
           price: 0,
@@ -212,14 +200,14 @@ export const SCENARIOS: Scenario[] = [
         id: 'checkout-p2',
         label: 'Book our private SUV to the airport at 5:00 PM.',
         reply:
-          'Your private SUV transfer is confirmed for 5:00 PM at the main porte-cochère, and I’ve emailed your itemized resort folio.',
+          'Your private SUV transfer is confirmed for 5:00 PM at the main porte-cochère, and we’ll prepare your itemized folio.',
         action: 'Airport SUV transfer booked · 5:00 PM',
         scenarioStatus: 'Transfer · 5:00 PM',
         booking: {
           title: 'Private Airport SUV',
           location: 'Main Porte-Cochère',
           time: '5:00 PM today',
-          note: 'Itemized folio emailed to guest',
+          note: 'Itemized folio prepared',
           price: 140,
         },
       },
