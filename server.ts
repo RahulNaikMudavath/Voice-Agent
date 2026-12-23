@@ -4,12 +4,15 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { PmsStore } from './server/pmsStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+
+const pmsStore = new PmsStore(__dirname);
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -245,9 +248,11 @@ Current Guest Context:
 ${bookingsSummary}
 
 Resort Knowledge Base & Pricing (USD, use accurately when relevant):
+- Live Slot Availability (SOURCE OF TRUTH — never promise a BOOKED slot; offer OPEN alternatives instead!):
+${pmsStore.formatInventoryForPrompt()}
 - Breakfast: Oceanfront Lanai Terrace, daily 7:00 AM – 10:30 AM (complimentary). In-villa dining is available 24/7 ($48 avg breakfast tray).
 - Wi-Fi: Network name is "Kaimana_Guest". No password required—guests sign in using their villa number and last name.
-- Oceanfront Spa: Open 9:00 AM – 7:00 PM. Signature 60-minute Lomilomi massage ($195) has openings today at 2:30 PM and 4:15 PM.
+- Oceanfront Spa: Open 9:00 AM – 7:00 PM. Signature 60-minute Lomilomi massage ($195).
 - Beachfront Cabana: South Cove Cabana ($185/day) includes chilled towels and 2 sets of snorkel gear. Refreshment tray ($45).
 - Private Terrace Dinner: $240 for two; Sommelier Marlborough Sauvignon Blanc pairing ($95).
 - Infinity Pool & South Cove Beach Club: Open until 9:00 PM daily with complimentary chilled towels, reef-safe sunscreen, and snorkel gear at the attendant stand.
@@ -434,6 +439,93 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
 
+  function persistKaiOutcome(
+    guestName: string | undefined,
+    payload: ReturnType<typeof formatKaiResponse>
+  ) {
+    const guest = guestName?.trim() || 'Resort Guest';
+    let conflict: string | undefined;
+
+    if (payload.bookingMutation) {
+      const targetKey = payload.bookingMutation.targetId || payload.bookingMutation.title;
+      if (targetKey) {
+        pmsStore.mutateBooking(targetKey, {
+          operation: payload.bookingMutation.operation,
+          time: payload.bookingMutation.time,
+          price: payload.bookingMutation.price,
+          guestName: guest,
+        });
+      }
+    } else if (payload.booking) {
+      const result = pmsStore.recordBooking({
+        guestName: guest,
+        title: payload.booking.title,
+        location: payload.booking.location,
+        time: payload.booking.time,
+        price: payload.booking.price,
+      });
+      conflict = result.conflict;
+    }
+
+    return {
+      ...payload,
+      conflict,
+      inventory: pmsStore.getSnapshot().slots,
+    };
+  }
+
+  app.get('/api/pms/inventory', (_req, res) => {
+    res.json(pmsStore.getSnapshot());
+  });
+
+  app.post('/api/pms/reset', (_req, res) => {
+    res.json(pmsStore.reset());
+  });
+
+  app.post('/api/pms/bookings', (req, res) => {
+    const body = (req.body || {}) as {
+      id?: string;
+      guestName?: string;
+      title?: string;
+      location?: string;
+      time?: string;
+      price?: number;
+    };
+    if (!body.title || !body.location || !body.time) {
+      res.status(400).json({ error: 'title, location, and time are required.' });
+      return;
+    }
+    const { record, conflict } = pmsStore.recordBooking({
+      id: body.id,
+      guestName: body.guestName || 'Resort Guest',
+      title: body.title,
+      location: body.location,
+      time: body.time,
+      price: typeof body.price === 'number' ? body.price : undefined,
+    });
+    res.json({ record, conflict, inventory: pmsStore.getSnapshot().slots });
+  });
+
+  app.patch('/api/pms/bookings/:id', (req, res) => {
+    const body = (req.body || {}) as {
+      operation?: 'update' | 'cancel' | 'restore';
+      time?: string;
+      price?: number;
+      guestName?: string;
+    };
+    const operation =
+      body.operation === 'cancel' || body.operation === 'restore'
+        ? body.operation
+        : 'update';
+    const record = pmsStore.mutateBooking(req.params.id, {
+      operation,
+      time: body.time,
+      price: body.price,
+      guestName: body.guestName,
+    });
+    res.json({ record, inventory: pmsStore.getSnapshot().slots });
+  });
+
   app.post('/api/kai/respond', async (req, res) => {
     const startTime = Date.now();
     try {
@@ -515,7 +607,8 @@ async function startServer() {
         return;
       }
 
-      res.json(formatKaiResponse(raw, Date.now() - startTime));
+      const formatted = formatKaiResponse(raw, Date.now() - startTime);
+      res.json(persistKaiOutcome(scenario.guestName, formatted));
     } catch (error: unknown) {
       const err = error as { status?: number; message?: string };
       const status = typeof err?.status === 'number' ? err.status : 500;
@@ -617,7 +710,8 @@ async function startServer() {
         return;
       }
 
-      res.json(formatKaiResponse(raw, Date.now() - startTime));
+      const formatted = formatKaiResponse(raw, Date.now() - startTime);
+      res.json(persistKaiOutcome(scenario.guestName, formatted));
     } catch (error: unknown) {
       const err = error as { status?: number; message?: string };
       const status = typeof err?.status === 'number' ? err.status : 500;

@@ -17,6 +17,18 @@ export type MessageSender = 'kai' | 'guest';
 
 export type BookingStatus = 'confirmed' | 'cancelled';
 
+export type InventoryCategory = 'spa' | 'cabana' | 'dining' | 'transfer';
+
+export interface InventorySlot {
+  id: string;
+  category: InventoryCategory;
+  label: string;
+  timeOrUnit: string;
+  price: number;
+  status: 'open' | 'booked';
+  bookedBy?: string;
+}
+
 export type GuestSentiment = 'warm' | 'neutral' | 'urgent' | 'frustrated';
 
 export interface ToolTraceItem {
