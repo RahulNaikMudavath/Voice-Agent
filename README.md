@@ -390,6 +390,13 @@ Optional env vars: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMB
 5. Interrupt Kai mid-sentence with **Stop** (or click the mic) to show barge-in handling.
 6. Switch to **Cabana & Snorkel** and then back to **Early Check-In** to demonstrate preserved cross-scenario reservations.
 
+### Great Curveball Tests (For Live Interviews & Evaluations)
+- **Hotel Policies:** *"Are small dogs allowed and is EV charging free?"* · *"Do you have vegetarian or Jain food options?"* · *"What is your cancellation policy?"*
+- **Live Folio Math:** *"What’s an 18% tip on my current bookings?"*
+- **Slot Conflict:** *"Book a Lomilomi massage at 1:00 PM."* (already taken in `pmsStore` — Kai refuses double-booking and offers `11:00 AM`, `2:30 PM`, or `4:15 PM`!)
+- **General / Off-Topic Q&A:** *"Explain REST APIs in one sentence."* · *"What’s the capital of Japan?"* · *"Tell me a quick travel joke."* (Kai answers warmly and accurately without refusing!)
+- **Escalation:** *"We want to book a 40-person wedding dinner and speak to a manager."* (Triggers Front Desk alert banner!)
+
 ---
 
 ## Troubleshooting
