@@ -76,11 +76,26 @@ interface KaiAudioRequestBody {
   history?: ChatMessage[];
 }
 
+interface KaiToolCallPayload {
+  tool: string;
+  summary: string;
+}
+
+interface KaiEscalationPayload {
+  needed: boolean;
+  reason: string;
+  urgency: 'normal' | 'high';
+}
+
 interface KaiResponsePayload {
   transcript?: string;
   reply: string;
   action: string;
   suiteStatus?: string;
+  sentiment?: 'warm' | 'neutral' | 'urgent' | 'frustrated';
+  followUpPrompts?: string[];
+  toolCalls?: KaiToolCallPayload[];
+  escalation?: KaiEscalationPayload;
   booking?: KaiBookingPayload;
   bookingMutation?: KaiBookingMutationPayload;
 }
@@ -147,6 +162,57 @@ const KAI_MUTATION_SCHEMA = {
   required: ['operation'],
 };
 
+const KAI_SENTIMENT_SCHEMA = {
+  type: 'string',
+  enum: ['warm', 'neutral', 'urgent', 'frustrated'],
+  description: 'Detected guest mood/tone from the message.',
+};
+
+const KAI_FOLLOWUPS_SCHEMA = {
+  type: 'array',
+  description:
+    '2 to 3 concise contextual follow-up phrases the guest might naturally say next (max 9 words each), written in the guest language.',
+  items: { type: 'string' },
+};
+
+const KAI_TOOL_CALLS_SCHEMA = {
+  type: 'array',
+  description:
+    '1 to 3 concise simulated PMS tool steps Kai executed for this turn (snake_case tool name + short English summary).',
+  items: {
+    type: 'object',
+    properties: {
+      tool: {
+        type: 'string',
+        description: 'Short snake_case tool name (e.g., check_spa_slots, update_folio).',
+      },
+      summary: {
+        type: 'string',
+        description: 'Concise English summary (max 8 words).',
+      },
+    },
+    required: ['tool', 'summary'],
+  },
+};
+
+const KAI_ESCALATION_SCHEMA = {
+  type: 'object',
+  description:
+    'Populate when human manager/front-desk escalation is needed (complaints, refunds, medical/safety emergencies, large events 10+ guests, or guest asks for a human).',
+  properties: {
+    needed: { type: 'boolean' },
+    reason: {
+      type: 'string',
+      description: 'Concise English reason for human handoff (max 10 words).',
+    },
+    urgency: {
+      type: 'string',
+      enum: ['normal', 'high'],
+    },
+  },
+  required: ['needed', 'reason', 'urgency'],
+};
+
 function buildKaiSystemInstruction(
   scenario: KaiRequestBody['scenario'] = {},
   language?: LanguagePreference
@@ -200,7 +266,11 @@ Style Guidelines:
 - Always produce a short, specific Front Desk PMS action log string (max 8 words) summarizing what Kai logged or confirmed for the front desk folio.
 - When the guest requests a NEW booking, delivery, hold, or scheduled service, populate the optional "booking" object with concise title, location, time, optional note, and numeric "price" (0 for complimentary). Omit "booking" for informational questions like Wi-Fi or hours.
 - When the guest asks to CHANGE, RESCHEDULE, UPDATE NOTE, CANCEL, or RESTORE an existing reservation listed in "Current Reservations on Folio", populate "bookingMutation" with the matching "targetId", "operation" ("update", "cancel", or "restore"), and updated fields instead of creating a duplicate "booking".
-- When the request meaningfully changes suite status (e.g., early check-in, cabana booked, transfer confirmed, late checkout extended), optionally provide a short 2–4 word "suiteStatus".`;
+- When the request meaningfully changes suite status (e.g., early check-in, cabana booked, transfer confirmed, late checkout extended), optionally provide a short 2–4 word "suiteStatus".
+- Always classify guest "sentiment" ("warm", "neutral", "urgent", or "frustrated").
+- Always provide 2–3 helpful contextual "followUpPrompts" the guest might say next (max 9 words each, written in ${preferredLangLabel}).
+- Always include 1–3 concise "toolCalls" describing the simulated PMS checks/updates performed (English).
+- Populate "escalation" with needed=true ONLY for complaints, medical/safety issues, billing/refund disputes, large group events (10+ guests), or explicit requests for a human manager.`;
 }
 
 function formatKaiResponse(raw: string, latencyMs: number) {
@@ -282,11 +352,59 @@ function formatKaiResponse(raw: string, latencyMs: number) {
       ? parsed.transcript.trim()
       : undefined;
 
+  const validSentiment =
+    parsed.sentiment === 'warm' ||
+    parsed.sentiment === 'neutral' ||
+    parsed.sentiment === 'urgent' ||
+    parsed.sentiment === 'frustrated'
+      ? parsed.sentiment
+      : 'warm';
+
+  const validFollowUps = Array.isArray(parsed.followUpPrompts)
+    ? parsed.followUpPrompts
+        .filter((s): s is string => typeof s === 'string' && Boolean(s.trim()))
+        .map((s) => s.trim().slice(0, 72))
+        .slice(0, 3)
+    : undefined;
+
+  const validToolCalls = Array.isArray(parsed.toolCalls)
+    ? parsed.toolCalls
+        .filter(
+          (t): t is KaiToolCallPayload =>
+            Boolean(t) &&
+            typeof t.tool === 'string' &&
+            Boolean(t.tool.trim()) &&
+            typeof t.summary === 'string' &&
+            Boolean(t.summary.trim())
+        )
+        .map((t) => ({
+          tool: t.tool.trim().slice(0, 36),
+          summary: t.summary.trim().slice(0, 72),
+        }))
+        .slice(0, 3)
+    : undefined;
+
+  const validEscalation =
+    parsed.escalation &&
+    parsed.escalation.needed === true &&
+    typeof parsed.escalation.reason === 'string' &&
+    parsed.escalation.reason.trim()
+      ? {
+          needed: true as const,
+          reason: parsed.escalation.reason.trim().slice(0, 96),
+          urgency: parsed.escalation.urgency === 'high' ? ('high' as const) : ('normal' as const),
+        }
+      : undefined;
+
   return {
     transcript: validTranscript,
     reply: parsed.reply,
     action: parsed.action || 'Logged guest request to resort PMS',
     suiteStatus: validSuiteStatus,
+    sentiment: validSentiment,
+    followUpPrompts: validFollowUps,
+    toolCalls: validToolCalls,
+    escalation: validEscalation,
     booking: validMutation ? undefined : validBooking,
     bookingMutation: validMutation,
     latencyMs,
@@ -377,6 +495,10 @@ async function startServer() {
                 description:
                   'Optional updated short suite status label (2-4 words, e.g., "Spa Booked · 2:30 PM").',
               },
+              sentiment: KAI_SENTIMENT_SCHEMA,
+              followUpPrompts: KAI_FOLLOWUPS_SCHEMA,
+              toolCalls: KAI_TOOL_CALLS_SCHEMA,
+              escalation: KAI_ESCALATION_SCHEMA,
               booking: KAI_BOOKING_SCHEMA,
               bookingMutation: KAI_MUTATION_SCHEMA,
             },
@@ -475,6 +597,10 @@ async function startServer() {
                 type: 'string',
                 description: 'Optional updated short suite status label (2-4 words).',
               },
+              sentiment: KAI_SENTIMENT_SCHEMA,
+              followUpPrompts: KAI_FOLLOWUPS_SCHEMA,
+              toolCalls: KAI_TOOL_CALLS_SCHEMA,
+              escalation: KAI_ESCALATION_SCHEMA,
               booking: KAI_BOOKING_SCHEMA,
               bookingMutation: KAI_MUTATION_SCHEMA,
             },
