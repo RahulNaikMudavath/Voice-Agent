@@ -1259,41 +1259,39 @@ export default function App() {
       appendMessage('guest', guestText);
       setIsThinking(true);
 
+      let streamingMsgId: string | null = null;
+
       try {
-        const res = await fetch('/api/kai/respond', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: guestText,
-            language: {
-              code: getLanguageOption(languageCodeRef.current).code,
-              label: getLanguageOption(languageCodeRef.current).label,
-            },
-            scenario: {
-              title: currentScenario.title,
-              guestName: currentScenario.guestName,
-              dates: currentScenario.dates,
-              status: suiteStatus,
-              existingActions: folioActions,
-              bookings: syncedBookings.map(({ booking }) => ({
-                id: booking.id,
-                title: booking.title,
-                location: booking.location,
-                time: booking.time,
-                note: booking.note,
-                price: booking.price,
-                status: booking.status,
-              })),
-            },
-            history: priorHistory.slice(-8).map((m) => ({
-              sender: m.sender,
-              time: m.time,
-              text: m.text,
+        const payloadBody = JSON.stringify({
+          message: guestText,
+          language: {
+            code: getLanguageOption(languageCodeRef.current).code,
+            label: getLanguageOption(languageCodeRef.current).label,
+          },
+          scenario: {
+            title: currentScenario.title,
+            guestName: currentScenario.guestName,
+            dates: currentScenario.dates,
+            status: suiteStatus,
+            existingActions: folioActions,
+            bookings: syncedBookings.map(({ booking }) => ({
+              id: booking.id,
+              title: booking.title,
+              location: booking.location,
+              time: booking.time,
+              note: booking.note,
+              price: booking.price,
+              status: booking.status,
             })),
-          }),
+          },
+          history: priorHistory.slice(-8).map((m) => ({
+            sender: m.sender,
+            time: m.time,
+            text: m.text,
+          })),
         });
 
-        const data = (await res.json().catch(() => ({}))) as {
+        type KaiTurnData = {
           reply?: string;
           action?: string;
           suiteStatus?: string;
@@ -1305,10 +1303,78 @@ export default function App() {
           bookingMutation?: BookingMutation;
           inventory?: InventorySlot[];
           latencyMs?: number;
+          firstByteMs?: number | null;
           error?: string;
         };
 
-        if (!res.ok || !data.reply) {
+        let data: KaiTurnData = {};
+        const streamRes = await fetch('/api/kai/respond-stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payloadBody,
+        });
+
+        if (
+          streamRes.ok &&
+          streamRes.body &&
+          streamRes.headers.get('content-type')?.includes('text/event-stream')
+        ) {
+          const reader = streamRes.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() ?? '';
+
+            for (const block of blocks) {
+              const eventMatch = block.match(/^event:\s*(\w+)/m);
+              const dataMatch = block.match(/^data:\s*(.+)$/m);
+              if (!eventMatch || !dataMatch) continue;
+              const eventName = eventMatch[1];
+              const parsed = JSON.parse(dataMatch[1]) as KaiTurnData & { text?: string };
+
+              if (eventName === 'delta' && parsed.text) {
+                if (!streamingMsgId) {
+                  setIsThinking(false);
+                  const created = appendMessage('kai', parsed.text, 1);
+                  streamingMsgId = created.id;
+                } else {
+                  const targetId = streamingMsgId;
+                  const partialText = parsed.text;
+                  setMessages((prev) =>
+                    prev.map((m) =>
+                      m.id === targetId ? { ...m, text: partialText } : m
+                    )
+                  );
+                }
+              } else if (eventName === 'done') {
+                data = parsed;
+              } else if (eventName === 'error') {
+                throw new Error(
+                  parsed.error || 'Unable to stream response from Kai right now.'
+                );
+              }
+            }
+          }
+        } else {
+          const res = await fetch('/api/kai/respond', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payloadBody,
+          });
+          data = (await res.json().catch(() => ({}))) as KaiTurnData;
+          if (!res.ok || !data.reply) {
+            throw new Error(
+              data.error || 'Unable to reach Kai right now. Please try again.'
+            );
+          }
+        }
+
+        if (!data.reply) {
           throw new Error(
             data.error || 'Unable to reach Kai right now. Please try again.'
           );
@@ -1323,15 +1389,42 @@ export default function App() {
           mutationLog = applyBookingMutation(data.bookingMutation);
         }
 
-        const kaiMsg = appendMessage(
-          'kai',
-          data.reply,
-          1,
-          false,
-          mutationLog ? undefined : data.booking
-        );
-        if (kaiMsg.booking) {
-          triggerBookingHighlight(kaiMsg.booking.id);
+        let finalMsgId: string;
+        let createdBookingId: string | null = null;
+
+        if (streamingMsgId) {
+          finalMsgId = streamingMsgId;
+          const bookingObj =
+            !mutationLog && data.booking
+              ? {
+                  ...data.booking,
+                  id: `booking-${finalMsgId}`,
+                  status: 'confirmed' as const,
+                }
+              : undefined;
+          if (bookingObj) createdBookingId = bookingObj.id;
+          const finalReply = data.reply;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === finalMsgId
+                ? { ...m, text: finalReply, booking: bookingObj }
+                : m
+            )
+          );
+        } else {
+          const kaiMsg = appendMessage(
+            'kai',
+            data.reply,
+            1,
+            false,
+            mutationLog ? undefined : data.booking
+          );
+          finalMsgId = kaiMsg.id;
+          if (kaiMsg.booking) createdBookingId = kaiMsg.booking.id;
+        }
+
+        if (createdBookingId) {
+          triggerBookingHighlight(createdBookingId);
         }
         if (data.suiteStatus) {
           updateSuiteStatus(data.suiteStatus);
@@ -1351,19 +1444,34 @@ export default function App() {
             latencySamplesRef.current.reduce((sum, v) => sum + v, 0) /
               latencySamplesRef.current.length
           );
-          setLatencyLabel(
-            latencySamplesRef.current.length > 1
-              ? `${data.latencyMs}ms · avg ${avg}ms`
-              : `${data.latencyMs}ms · Live`
-          );
+          if (typeof data.firstByteMs === 'number') {
+            setLatencyLabel(`${data.firstByteMs}ms TTFT · avg ${avg}ms`);
+          } else {
+            setLatencyLabel(
+              latencySamplesRef.current.length > 1
+                ? `${data.latencyMs}ms · avg ${avg}ms`
+                : `${data.latencyMs}ms · Live`
+            );
+          }
         }
-        speakText(data.reply, kaiMsg.id);
+        speakText(data.reply, finalMsgId);
       } catch (err: unknown) {
         const msg =
           err instanceof Error
             ? err.message
             : 'Unable to reach Kai right now. Please try again.';
-        appendMessage('kai', msg, 1, true, undefined, guestText);
+        if (streamingMsgId) {
+          const failedId = streamingMsgId;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === failedId
+                ? { ...m, text: msg, isError: true, retryText: guestText }
+                : m
+            )
+          );
+        } else {
+          appendMessage('kai', msg, 1, true, undefined, guestText);
+        }
       } finally {
         setIsThinking(false);
       }
