@@ -30,6 +30,7 @@ interface ScenarioSessionState {
   folioActions: string[];
   suiteStatus: string;
   guestNameOverride: string | null;
+  selectedUnit: string;
   sentiment: GuestSentiment;
   followUpPrompts: string[] | null;
   toolTrace: ToolTraceItem[];
@@ -168,12 +169,14 @@ export default function App() {
   const [folioActions, setFolioActions] = useState<string[]>(SCENARIOS[0].actions);
   const [suiteStatus, setSuiteStatus] = useState<string>(SCENARIOS[0].status);
   const [guestNameOverride, setGuestNameOverride] = useState<string | null>(null);
+  const [selectedUnit, setSelectedUnit] = useState<string>('');
   const [sentiment, setSentiment] = useState<GuestSentiment>('warm');
   const [followUpPrompts, setFollowUpPrompts] = useState<string[] | null>(null);
   const [toolTrace, setToolTrace] = useState<ToolTraceItem[]>([]);
   const [escalation, setEscalation] = useState<EscalationAlert | null>(null);
   const [inventory, setInventory] = useState<InventorySlot[]>([]);
   const [callSummary, setCallSummary] = useState<CallSummaryData | null>(null);
+  const [summaryMessages, setSummaryMessages] = useState<ChatMessage[]>([]);
   const [isLoadingSummary, setIsLoadingSummary] = useState(false);
   const summaryRequestIdRef = useRef(0);
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
@@ -824,6 +827,7 @@ export default function App() {
       manualStopRef.current = false;
       summaryRequestIdRef.current += 1;
       setCallSummary(null);
+      setSummaryMessages([]);
       setIsLoadingSummary(false);
       if (isHandsFreeRef.current && speechSupported && !isMutedRef.current) {
         micActivatedRef.current = true;
@@ -884,7 +888,8 @@ export default function App() {
     setMicNotice(null);
 
     if (wasActive && (messages.length > 1 || endedDuration >= 5)) {
-      const confirmed = messages
+      const endedMessagesSnapshot = [...messages];
+      const confirmed = endedMessagesSnapshot
         .filter((m) => m.sender === 'kai' && m.booking && m.booking.status === 'confirmed')
         .map((m) => ({
           title: m.booking!.title,
@@ -892,19 +897,26 @@ export default function App() {
           time: m.booking!.time,
           price: m.booking!.price,
         }));
-      const cancelledCount = messages.filter(
+      const cancelledCount = endedMessagesSnapshot.filter(
         (m) => m.sender === 'kai' && m.booking && m.booking.status === 'cancelled'
       ).length;
       const total = confirmed.reduce(
         (sum, b) => sum + (typeof b.price === 'number' ? b.price : 0),
         0
       );
-      const validMessages = messages.filter((m) => !m.isError);
+      const validMessages = endedMessagesSnapshot.filter((m) => !m.isError);
       const activeLang = getLanguageOption(languageCodeRef.current);
+
+      const endedGuestName = (() => {
+        const namePart = guestNameOverride?.trim() || currentScenario.guestName;
+        return selectedUnit.trim()
+          ? `${namePart} · ${selectedUnit.trim()}`
+          : `${namePart} · Unit not selected`;
+      })();
 
       const instantSummary: CallSummaryData = {
         durationLabel: formatTime(endedDuration),
-        guestName: activeGuestName,
+        guestName: endedGuestName,
         scenarioTitle: currentScenario.title,
         languageLabel: activeLang.label,
         sentiment,
@@ -920,6 +932,7 @@ export default function App() {
         }),
       };
 
+      setSummaryMessages(endedMessagesSnapshot);
       setCallSummary(instantSummary);
 
       if (validMessages.length > 1) {
@@ -931,14 +944,14 @@ export default function App() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            guestName: currentScenario.guestName,
+            guestName: endedGuestName,
             scenarioTitle: currentScenario.title,
             messages: validMessages.slice(-20).map((m) => ({
               sender: m.sender,
               time: m.time,
               text: m.text,
             })),
-            bookings: messages
+            bookings: endedMessagesSnapshot
               .filter((m) => m.sender === 'kai' && m.booking)
               .map((m) => ({
                 id: m.booking!.id,
@@ -974,13 +987,38 @@ export default function App() {
           });
       }
     }
+
+    // Clear the live call screen immediately on End Call so previous messages,
+    // bookings, unit, guest name, and alerts disappear for the next caller.
+    if (wasActive) {
+      const freshLang = getLanguageOption(languageCodeRef.current);
+      const freshGreeting =
+        freshLang.code === 'en-US'
+          ? currentScenario.initialMessages
+          : [{ ...currentScenario.initialMessages[0], text: freshLang.greeting }];
+      delete scenarioSessionsRef.current[currentScenario.id];
+      latencySamplesRef.current = [];
+      prevFolioTotalRef.current = 0;
+      setHighlightedBookingId(null);
+      setMessages(freshGreeting);
+      setFolioActions(currentScenario.actions);
+      setSuiteStatus(currentScenario.status);
+      setGuestNameOverride(null);
+      setSelectedUnit('');
+      setSentiment('warm');
+      setFollowUpPrompts(null);
+      setToolTrace([]);
+      setEscalation(null);
+      setLatencyLabel('Ready · Live');
+    }
   }, [
     clearTurnTimers,
-    currentScenario.guestName,
-    currentScenario.title,
+    currentScenario,
     escalation,
     folioActions,
+    guestNameOverride,
     messages,
+    selectedUnit,
     sentiment,
     stopListening,
     stopSpeech,
@@ -1007,12 +1045,11 @@ export default function App() {
 
   // Save current scenario state so switching guests preserves active bookings & transcripts
   const activeGuestName = useMemo(() => {
-    if (!guestNameOverride) return currentScenario.guestName;
-    const parts = currentScenario.guestName.split('·');
-    return parts.length > 1
-      ? `${guestNameOverride} · ${parts.slice(1).join('·').trim()}`
-      : guestNameOverride;
-  }, [currentScenario.guestName, guestNameOverride]);
+    const namePart = guestNameOverride?.trim() || currentScenario.guestName;
+    return selectedUnit.trim()
+      ? `${namePart} · ${selectedUnit.trim()}`
+      : `${namePart} · Unit not selected`;
+  }, [currentScenario.guestName, guestNameOverride, selectedUnit]);
 
   useEffect(() => {
     scenarioSessionsRef.current[currentScenario.id] = {
@@ -1020,6 +1057,7 @@ export default function App() {
       folioActions,
       suiteStatus,
       guestNameOverride,
+      selectedUnit,
       sentiment,
       followUpPrompts,
       toolTrace,
@@ -1032,6 +1070,7 @@ export default function App() {
     followUpPrompts,
     guestNameOverride,
     messages,
+    selectedUnit,
     sentiment,
     suiteStatus,
     toolTrace,
@@ -2184,6 +2223,7 @@ export default function App() {
       setHighlightedBookingId(null);
       summaryRequestIdRef.current += 1;
       setCallSummary(null);
+      setSummaryMessages([]);
       setIsLoadingSummary(false);
 
       const saved = scenarioSessionsRef.current[sc.id];
@@ -2203,6 +2243,7 @@ export default function App() {
       setFolioActions(nextActions);
       setSuiteStatus(nextStatus);
       setGuestNameOverride(saved?.guestNameOverride ?? null);
+      setSelectedUnit(saved?.selectedUnit ?? '');
       setSentiment(saved?.sentiment ?? 'warm');
       setFollowUpPrompts(saved?.followUpPrompts ?? null);
       setToolTrace(saved?.toolTrace ?? []);
@@ -2330,6 +2371,7 @@ export default function App() {
     setFolioActions(currentScenario.actions);
     setSuiteStatus(currentScenario.status);
     setGuestNameOverride(null);
+    setSelectedUnit('');
     setSentiment('warm');
     setFollowUpPrompts(null);
     setToolTrace([]);
@@ -2375,6 +2417,8 @@ export default function App() {
         >
           <VoiceStage
             scenarioBadge={currentScenario.badgeLabel}
+            selectedUnit={selectedUnit}
+            onUnitChange={setSelectedUnit}
             inputPlaceholder={activeLanguage.placeholder}
             isRtl={activeLanguage.rtl}
             messages={messages}
@@ -2452,10 +2496,11 @@ export default function App() {
           <CallSummaryCard
             summary={callSummary}
             isLoadingAiRecap={isLoadingSummary}
-            messages={messages}
+            messages={summaryMessages}
             onDismiss={() => {
               summaryRequestIdRef.current += 1;
               setCallSummary(null);
+              setSummaryMessages([]);
               setIsLoadingSummary(false);
             }}
           />
