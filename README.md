@@ -32,15 +32,21 @@ An interactive, full-stack **AI Voice Receptionist demo studio** for luxury hote
 - **Instant Barge-In / Interrupt:** Click **Stop**, tap the mic, pick a quick prompt, or send a message to immediately cut off Kai’s speech (`speechSynthesis`) using generation-guarded callbacks.
 - **Reactive Speaking Cadence:** Highlights the active Kai message bubble (`· Speaking`) and drives the 7-bar waveform on `utterance.onboundary` word events with organic decay.
 - **Stop Sends, Never Discards:** Tapping the mic button while listening or recording submits captured speech instead of wiping it.
+- **Pause-Based Turn Detection (`1.2s` / `1.8s` / `2.5s`):** Uses continuous recognition (`continuous = true`) and a configurable silence debounce pill (`Pause 1.8s`) so Kai waits until you finish speaking across natural breaths before processing your request.
+- **Full TTS Completion & Keepalive:** Retains the active `SpeechSynthesisUtterance` in a ref, extends the safety timeout on `onboundary` word events (max 45s), runs a Chrome/Edge `resume()` keepalive, and waits `650ms` after speech ends before re-arming the mic.
 - **12-Second Silence Nudge:** Gently checks in once per quiet stretch if an active call sits silent after Kai responds.
 - **One-Click Error Retry:** Failed API turns display a **Retry** button that resends the exact guest message.
 
-### Reactive Front Desk & PMS Sync
+### Reactive Front Desk, Intelligence & Persistent PMS
 - **Dual Perspectives:** Toggle between **Guest View** (focused voice call stage) and **Front Desk View** (split layout with live PMS folio sidebar).
 - **Synced Active Reservations:** Inline booking cards in the transcript mirror directly into the **Active Reservations** list in the Front Desk panel. Cancel/restore actions work from either side.
 - **Bi-Directional Voice ↔ UI Mutations:** `/api/kai/respond` and `/api/kai/respond-audio` receive the live `bookings[]` folio list and can return structured `bookingMutation` payloads (`update`, `cancel`, `restore`) so asking Kai to reschedule or cancel updates the existing card instead of duplicating it.
+- **Persistent Mock PMS Inventory (`server/pmsStore.ts`):** JSON-backed database (`data/pms-db.json`, git-ignored) tracks live **Open / Booked** slots for Spa, Cabanas, Dining, and Airport SUVs across restarts, injects source-of-truth availability into Kai’s prompt, and surfaces a collapsible **Live Resort Inventory** grid in Front Desk View.
+- **Dynamic Follow-Up Chips & Sentiment:** Each live turn returns 2–3 contextual next-turn suggestions in the guest’s language under **Suggested next:** plus a live mood pill (**Warm**, **Neutral**, **Urgent**, **Frustrated**).
+- **Escalation Alerts & Tool Trace:** Complaints, refunds, safety/medical issues, large group events (10+), or requests for a human trigger a Front Desk handoff banner (**Handled** button) alongside a collapsible **Agent Tool Trace** log (`check_spa_slots()`, etc.).
+- **Post-Call Summary & Export:** Ending a call slides in a **Post-Call Summary** card with duration, turns, language, mood, confirmed bookings, folio total, open follow-up, optional AI shift recap (`POST /api/kai/summarize`), **Copy Summary**, and **Download `.txt`** transcript export.
 - **Estimated Folio Balance & Dynamic Suite Status:** Tracks confirmed reservation charges (`$0` complimentary to paid experiences), updates suite status labels dynamically (e.g., *Early Check-In Ready*, *Cabana Reserved*), and pulses changed items with `.pms-flash`.
-- **Cross-Scenario Memory:** Switching between guest scenarios preserves each guest’s live messages, reservations, suite status, and action logs until **Reset Call** is pressed.
+- **Cross-Scenario Memory:** Switching between guest scenarios preserves each guest’s live messages, reservations, suite status, sentiment, follow-up chips, tool trace, escalation alerts, and action logs until **Reset Call** is pressed.
 - **Real Turn Latency Readout:** Shows `'Ready · Live'`, `'Demo · Instant'` for quick prompts, and actual last-turn + running-average latency (`avg`) for live API calls.
 
 ### Hospitality Audio & Visual Polish
@@ -122,11 +128,13 @@ Voice-Agent/
 │   ├── assets/images/                         # Kai avatar & villa preview images
 │   ├── components/
 │   │   ├── BookingConfirmationCard.tsx        # Inline card with price, updated tag, edit/cancel/restore
-│   │   ├── FrontDeskPanel.tsx                 # Live PMS panel: suite status, folio balance, active bookings, actions
-│   │   ├── Header.tsx                         # Brand header, Guest/Front Desk toggle, global voice toggle
+│   │   ├── CallSummaryCard.tsx                # Post-call recap, copy summary, and .txt transcript export
+│   │   ├── FrontDeskPanel.tsx                 # Live PMS panel: sentiment, escalation, bookings, inventory, tool trace
+│   │   ├── Header.tsx                         # Brand header, Guest/Front Desk toggle, language picker, voice toggle
 │   │   ├── ScenarioDock.tsx                   # 4-card scenario switcher
-│   │   └── VoiceStage.tsx                     # Call controls, waveform, transcript, live captions, prompts, input
+│   │   └── VoiceStage.tsx                     # Call controls, pause pill, waveform, live captions, follow-up chips
 │   ├── data/
+│   │   ├── languages.ts                       # 9-language pack (EN, HI, TE, KN, ES, FR, DE, JA, AR) + voice matcher
 │   │   └── scenarios.ts                       # Scenario definitions, greetings, quick prompts, resort pricing
 │   ├── types/
 │   │   └── receptionist.ts                    # Shared TypeScript interfaces
@@ -135,6 +143,8 @@ Voice-Agent/
 │   ├── App.tsx                                # Call lifecycle, dual voice engines, PMS sync, cross-scenario memory
 │   ├── index.css                              # Tailwind v4 theme tokens & motion keyframes
 │   └── main.tsx                               # React entry point
+├── server/
+│   └── pmsStore.ts                            # Persistent JSON-backed mock PMS inventory & conflict detection
 ├── .env.example                               # Environment variable template
 ├── index.html
 ├── metadata.json
@@ -164,10 +174,8 @@ cd Voice-Agent
 ### 2. Install dependencies
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 ```
-
-> **Note:** `--legacy-peer-deps` is currently needed because `package.json` specifies `esbuild@^0.25.0` while `vite@8.x` declares an optional peer range of `esbuild@"^0.27.0 || ^0.28.0"`.
 
 ### 3. Configure environment variables
 
@@ -314,6 +322,19 @@ Accepts a base64-encoded spoken audio clip (`audio/webm`, `audio/wav`, `audio/mp
 }
 ```
 
+### `POST /api/kai/summarize`
+
+Generates a concise 2-sentence English shift-log recap from the completed call transcript, bookings, and escalation status (used to enrich `CallSummaryCard` asynchronously).
+
+### Mock PMS Inventory Endpoints (`server/pmsStore.ts`)
+
+| Method | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/api/pms/inventory` | Returns live `slots[]` availability and persisted `reservations[]` |
+| `POST` | `/api/pms/bookings` | Records a booking, detects slot conflicts, and returns open alternatives |
+| `PATCH` | `/api/pms/bookings/:id` | Updates, cancels, or restores a reservation and frees/claims its slot |
+| `POST` | `/api/pms/reset` | Resets `data/pms-db.json` back to seeded inventory |
+
 ---
 
 ## Demo Scenarios & Knowledge Base
@@ -363,10 +384,15 @@ Every feature or fix is developed on a dedicated branch and merged back into `ma
 - `feat/reactive-pms-sync` — synced Active Reservations panel, folio balance, dynamic suite status, voice mutations, cross-scenario memory
 - `fix/reactive-voice-capture` — auto-listen on call start, live `%` mic meter, `MediaRecorder` fallback + `/api/kai/respond-audio`
 - `docs/detailed-readme` — comprehensive documentation
+- `feat/multilingual-receptionist` — 9-language voice support (`en-US`, `hi-IN`, `te-IN`, `kn-IN`, `es-ES`, `fr-FR`, `de-DE`, `ja-JP`, `ar-SA` RTL)
+- `chore/auto-reload-dev` — `tsx watch` auto-restart for `server.ts` & `.env` + instant Vite HMR for `src/`
+- `fix/speech-completion-and-pause-send` — full TTS completion, utterance GC fix, keepalive, and configurable `1.2s / 1.8s / 2.5s` pause submit
+- `feat/dynamic-prompts-and-sentiment` — AI follow-up chips, guest sentiment pill, escalation alerts, and collapsible tool trace
+- `feat/post-call-summary` — post-call summary card, `POST /api/kai/summarize`, copy summary, and `.txt` transcript export
+- `feat/mock-pms-database` — persistent JSON-backed PMS store (`server/pmsStore.ts`), slot conflict detection, REST APIs, and Live Resort Inventory UI
+- `chore/polish-and-docs` — Vite `import.meta.dirname` fix, `esbuild` peer alignment, and README sync
 
 **Upcoming Ideas:**
-- **Dynamic Follow-Up Chips & Sentiment Indicator** — AI-returned next-turn suggestions, guest tone tracking, and human escalation banners.
-- **Post-Call Summary Card** — Auto-generated call recap with confirmed bookings, open follow-ups, and transcript copy/export.
-- **Persistent Mock PMS Database** — SQLite-backed villa/cabana/spa slot inventory with conflict detection.
 - **Streaming Audio (Gemini Live API)** — Sub-second bidirectional voice streaming replacing browser TTS/STT.
-- **Multilingual Receptionist** — Live language switching with matching voice profiles.
+- **Telephony Integration** — Connect Twilio / SIP trunk for real phone calls into Kai.
+- **Cloud Deployment** — Hosted demo link with CI checks.
