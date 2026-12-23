@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CallSummaryCard } from './components/CallSummaryCard';
 import { FrontDeskPanel, type SyncedBookingEntry } from './components/FrontDeskPanel';
 import { Header } from './components/Header';
 import { ScenarioDock } from './components/ScenarioDock';
@@ -11,6 +12,7 @@ import { SCENARIOS } from './data/scenarios';
 import type {
   BookingCardData,
   BookingMutation,
+  CallSummaryData,
   ChatMessage,
   EscalationAlert,
   GuestSentiment,
@@ -167,6 +169,9 @@ export default function App() {
   const [followUpPrompts, setFollowUpPrompts] = useState<string[] | null>(null);
   const [toolTrace, setToolTrace] = useState<ToolTraceItem[]>([]);
   const [escalation, setEscalation] = useState<EscalationAlert | null>(null);
+  const [callSummary, setCallSummary] = useState<CallSummaryData | null>(null);
+  const [isLoadingSummary, setIsLoadingSummary] = useState(false);
+  const summaryRequestIdRef = useRef(0);
   const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
   const [highlightTick, setHighlightTick] = useState(0);
   const [statusPulseKey, setStatusPulseKey] = useState(0);
@@ -799,6 +804,9 @@ export default function App() {
       clearTurnTimers();
       hasSentSilenceNudgeRef.current = false;
       manualStopRef.current = false;
+      summaryRequestIdRef.current += 1;
+      setCallSummary(null);
+      setIsLoadingSummary(false);
       if (isHandsFreeRef.current && speechSupported && !isMutedRef.current) {
         micActivatedRef.current = true;
       }
@@ -837,6 +845,7 @@ export default function App() {
 
   const endCall = useCallback(() => {
     const wasActive = isCallActiveRef.current;
+    const endedDuration = callSecondsRef.current;
     manualStopRef.current = true;
     micActivatedRef.current = false;
     hasSentSilenceNudgeRef.current = false;
@@ -855,7 +864,109 @@ export default function App() {
       playHangupTone();
     }
     setMicNotice(null);
-  }, [clearTurnTimers, stopListening, stopSpeech]);
+
+    if (wasActive && (messages.length > 1 || endedDuration >= 5)) {
+      const confirmed = messages
+        .filter((m) => m.sender === 'kai' && m.booking && m.booking.status === 'confirmed')
+        .map((m) => ({
+          title: m.booking!.title,
+          location: m.booking!.location,
+          time: m.booking!.time,
+          price: m.booking!.price,
+        }));
+      const cancelledCount = messages.filter(
+        (m) => m.sender === 'kai' && m.booking && m.booking.status === 'cancelled'
+      ).length;
+      const total = confirmed.reduce(
+        (sum, b) => sum + (typeof b.price === 'number' ? b.price : 0),
+        0
+      );
+      const validMessages = messages.filter((m) => !m.isError);
+      const activeLang = getLanguageOption(languageCodeRef.current);
+
+      const instantSummary: CallSummaryData = {
+        durationLabel: formatTime(endedDuration),
+        guestName: currentScenario.guestName,
+        scenarioTitle: currentScenario.title,
+        languageLabel: activeLang.label,
+        sentiment,
+        turnCount: Math.max(0, validMessages.length - 1),
+        folioTotal: total,
+        confirmedBookings: confirmed,
+        cancelledCount,
+        highlights: folioActions,
+        openFollowUp: escalation ? escalation.reason : null,
+        generatedAt: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
+
+      setCallSummary(instantSummary);
+
+      if (validMessages.length > 1) {
+        const reqId = summaryRequestIdRef.current + 1;
+        summaryRequestIdRef.current = reqId;
+        setIsLoadingSummary(true);
+
+        void fetch('/api/kai/summarize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            guestName: currentScenario.guestName,
+            scenarioTitle: currentScenario.title,
+            messages: validMessages.slice(-20).map((m) => ({
+              sender: m.sender,
+              time: m.time,
+              text: m.text,
+            })),
+            bookings: messages
+              .filter((m) => m.sender === 'kai' && m.booking)
+              .map((m) => ({
+                id: m.booking!.id,
+                title: m.booking!.title,
+                location: m.booking!.location,
+                time: m.booking!.time,
+                price: m.booking!.price,
+                status: m.booking!.status,
+              })),
+            actions: folioActions,
+            escalationReason: escalation ? escalation.reason : null,
+          }),
+        })
+          .then(async (r) => {
+            if (!r.ok) return null;
+            return (await r.json().catch(() => null)) as { summary?: string } | null;
+          })
+          .then((data) => {
+            if (summaryRequestIdRef.current !== reqId) return;
+            if (data?.summary) {
+              setCallSummary((prev) =>
+                prev ? { ...prev, aiSummary: data.summary } : prev
+              );
+            }
+          })
+          .catch(() => {
+            // Keep instant local summary silently if AI recap is unavailable
+          })
+          .finally(() => {
+            if (summaryRequestIdRef.current === reqId) {
+              setIsLoadingSummary(false);
+            }
+          });
+      }
+    }
+  }, [
+    clearTurnTimers,
+    currentScenario.guestName,
+    currentScenario.title,
+    escalation,
+    folioActions,
+    messages,
+    sentiment,
+    stopListening,
+    stopSpeech,
+  ]);
 
   const syncedBookings = useMemo<SyncedBookingEntry[]>(() => {
     const entries: SyncedBookingEntry[] = [];
@@ -1899,6 +2010,9 @@ export default function App() {
       stopSpeech();
       setMicNotice(null);
       setHighlightedBookingId(null);
+      summaryRequestIdRef.current += 1;
+      setCallSummary(null);
+      setIsLoadingSummary(false);
 
       const saved = scenarioSessionsRef.current[sc.id];
       const nextMessages = saved?.messages ?? sc.initialMessages;
@@ -1999,6 +2113,9 @@ export default function App() {
 
   const handleResetCall = useCallback(() => {
     endCall();
+    summaryRequestIdRef.current += 1;
+    setCallSummary(null);
+    setIsLoadingSummary(false);
     latencySamplesRef.current = [];
     delete scenarioSessionsRef.current[currentScenario.id];
     prevFolioTotalRef.current = 0;
@@ -2113,6 +2230,19 @@ export default function App() {
             />
           )}
         </div>
+
+        {callSummary && (
+          <CallSummaryCard
+            summary={callSummary}
+            isLoadingAiRecap={isLoadingSummary}
+            messages={messages}
+            onDismiss={() => {
+              summaryRequestIdRef.current += 1;
+              setCallSummary(null);
+              setIsLoadingSummary(false);
+            }}
+          />
+        )}
 
         <ScenarioDock
           scenarios={SCENARIOS}
