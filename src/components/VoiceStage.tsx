@@ -35,6 +35,8 @@ interface VoiceStageProps {
   isThinking: boolean;
   isAmbienceEnabled: boolean;
   isHandsFree: boolean;
+  pauseMs: number;
+  isAwaitingPauseSubmit: boolean;
   isAudioEnabled: boolean;
   callSeconds: number;
   speechSupported: boolean;
@@ -51,6 +53,7 @@ interface VoiceStageProps {
   onToggleMic: () => void;
   onToggleAmbience: () => void;
   onToggleHandsFree: () => void;
+  onCyclePauseMs: () => void;
   onInterruptSpeech: () => void;
   onSelectPrompt: (prompt: QuickPrompt) => void;
   onSendCustomMessage: (text: string) => void;
@@ -93,6 +96,8 @@ export function VoiceStage({
   isThinking,
   isAmbienceEnabled,
   isHandsFree,
+  pauseMs,
+  isAwaitingPauseSubmit,
   isAudioEnabled,
   callSeconds,
   speechSupported,
@@ -109,6 +114,7 @@ export function VoiceStage({
   onToggleMic,
   onToggleAmbience,
   onToggleHandsFree,
+  onCyclePauseMs,
   onInterruptSpeech,
   onSelectPrompt,
   onSendCustomMessage,
@@ -424,6 +430,12 @@ export function VoiceStage({
               <div className="flex items-center gap-gutter-xs flex-wrap justify-end">
                 <span className="font-label text-label-sm text-light-secondary">
                   {isRecorderMode ? 'Guest · Recording' : 'Guest · Live'}
+                  {isAwaitingPauseSubmit && (
+                    <span className="text-light-on-surface-variant font-normal">
+                      {' '}
+                      · sending after {(pauseMs / 1000).toFixed(1)}s pause…
+                    </span>
+                  )}
                 </span>
                 {isLiveMicActive && (
                   <span
@@ -521,6 +533,17 @@ export function VoiceStage({
                   <span>
                     {isHandsFree && speechSupported ? 'Hands-Free On' : 'Hands-Free'}
                   </span>
+                </button>
+
+                <button
+                  id="btn-pause-cycle"
+                  type="button"
+                  disabled={!speechSupported}
+                  onClick={onCyclePauseMs}
+                  title="Silence pause required before sending your request (click to cycle 1.2s / 1.8s / 2.5s)"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:text-light-on-surface font-mono text-mono-sm tabular-nums whitespace-nowrap shrink-0 transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1"
+                >
+                  <span>Pause {(pauseMs / 1000).toFixed(1)}s</span>
                 </button>
 
                 <button

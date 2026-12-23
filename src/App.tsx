@@ -48,6 +48,7 @@ interface SpeechRecognitionEventLike {
 
 interface SpeechRecognitionLike {
   lang: string;
+  continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
   start: () => void;
@@ -127,6 +128,9 @@ function formatTime(secs: number): string {
   return `${m}:${s}`;
 }
 
+const DEFAULT_PAUSE_TO_SEND_MS = 1800;
+const PAUSE_OPTIONS_MS = [1200, 1800, 2500] as const;
+
 export default function App() {
   const [currentScenario, setCurrentScenario] = useState<Scenario>(SCENARIOS[0]);
   const [role, setRole] = useState<RoleView>('guest');
@@ -134,6 +138,8 @@ export default function App() {
   const [isAudioEnabled, setIsAudioEnabled] = useState(true);
   const [isAmbienceEnabled, setIsAmbienceEnabled] = useState(false);
   const [isHandsFree, setIsHandsFree] = useState(true);
+  const [pauseMs, setPauseMs] = useState<number>(DEFAULT_PAUSE_TO_SEND_MS);
+  const [isAwaitingPauseSubmit, setIsAwaitingPauseSubmit] = useState(false);
   const [isCallActive, setIsCallActive] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
@@ -171,6 +177,10 @@ export default function App() {
   const silenceNudgeTimerRef = useRef<number | null>(null);
   const cadenceDecayTimerRef = useRef<number | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const ttsKeepAliveRef = useRef<number | null>(null);
+  const pauseSubmitTimerRef = useRef<number | null>(null);
+  const pauseMsRef = useRef<number>(DEFAULT_PAUSE_TO_SEND_MS);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const discardRecordingRef = useRef(false);
@@ -246,6 +256,10 @@ export default function App() {
   }, [isHandsFree]);
 
   useEffect(() => {
+    pauseMsRef.current = pauseMs;
+  }, [pauseMs]);
+
+  useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
 
@@ -300,6 +314,15 @@ export default function App() {
       window.clearTimeout(promptReplyTimerRef.current);
       promptReplyTimerRef.current = null;
     }
+    if (pauseSubmitTimerRef.current !== null) {
+      window.clearTimeout(pauseSubmitTimerRef.current);
+      pauseSubmitTimerRef.current = null;
+    }
+    if (ttsKeepAliveRef.current !== null) {
+      window.clearInterval(ttsKeepAliveRef.current);
+      ttsKeepAliveRef.current = null;
+    }
+    setIsAwaitingPauseSubmit(false);
   }, []);
 
   const stopMicMeter = useCallback(() => {
@@ -433,13 +456,19 @@ export default function App() {
             } else if (vadSpeechDetectedRef.current && now - sessionStart > 900) {
               if (vadSilenceStartRef.current === null) {
                 vadSilenceStartRef.current = now;
-              } else if (now - vadSilenceStartRef.current > 1600) {
+                setIsAwaitingPauseSubmit(true);
+              } else if (now - vadSilenceStartRef.current >= pauseMsRef.current) {
+                setIsAwaitingPauseSubmit(false);
                 options.onVadSilence();
                 return;
               }
-            } else if (now - sessionStart > 12000) {
+            } else if (now - sessionStart > 18000) {
+              setIsAwaitingPauseSubmit(false);
               options.onVadSilence();
               return;
+            }
+            if (levelPct >= 10) {
+              setIsAwaitingPauseSubmit(false);
             }
           }
 
@@ -465,9 +494,16 @@ export default function App() {
 
   const stopSpeech = useCallback(() => {
     speechGenerationRef.current += 1;
+    activeUtteranceRef.current = null;
+    if (ttsKeepAliveRef.current !== null) {
+      window.clearInterval(ttsKeepAliveRef.current);
+      ttsKeepAliveRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
-        window.speechSynthesis.cancel();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
       } catch {
         // Ignore synthesis cancel errors in sandboxed iframes
       }
@@ -492,6 +528,11 @@ export default function App() {
         window.clearTimeout(autoListenTimerRef.current);
         autoListenTimerRef.current = null;
       }
+      if (pauseSubmitTimerRef.current !== null) {
+        window.clearTimeout(pauseSubmitTimerRef.current);
+        pauseSubmitTimerRef.current = null;
+      }
+      setIsAwaitingPauseSubmit(false);
       if (mediaRecorderRef.current) {
         discardRecordingRef.current = discard;
         try {
@@ -612,6 +653,11 @@ export default function App() {
 
       const finishSpeech = () => {
         if (speechGenerationRef.current !== gen) return;
+        activeUtteranceRef.current = null;
+        if (ttsKeepAliveRef.current !== null) {
+          window.clearInterval(ttsKeepAliveRef.current);
+          ttsKeepAliveRef.current = null;
+        }
         if (pulseTimeoutRef.current !== null) {
           window.clearTimeout(pulseTimeoutRef.current);
           pulseTimeoutRef.current = null;
@@ -640,11 +686,20 @@ export default function App() {
           !manualStopRef.current &&
           speechSupported
         ) {
+          // Leave a clean 650ms gap after Kai's voice finishes so speaker echo
+          // never clips the greeting or triggers premature mic capture.
           autoListenTimerRef.current = window.setTimeout(() => {
             autoListenTimerRef.current = null;
             startListeningRef.current?.(true);
-          }, 360);
+          }, 650);
         }
+      };
+
+      const armSafetyTimeout = (ms: number) => {
+        if (pulseTimeoutRef.current !== null) {
+          window.clearTimeout(pulseTimeoutRef.current);
+        }
+        pulseTimeoutRef.current = window.setTimeout(finishSpeech, ms);
       };
 
       if (
@@ -658,10 +713,18 @@ export default function App() {
 
       try {
         const activeLang = getLanguageOption(languageCodeRef.current);
-        window.speechSynthesis.cancel();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+        if (ttsKeepAliveRef.current !== null) {
+          window.clearInterval(ttsKeepAliveRef.current);
+          ttsKeepAliveRef.current = null;
+        }
+
         const utterance = new SpeechSynthesisUtterance(text);
+        activeUtteranceRef.current = utterance;
         utterance.lang = activeLang.speechLang;
-        utterance.rate = 0.98;
+        utterance.rate = 0.96;
         utterance.pitch = 1.0;
 
         const voices = window.speechSynthesis.getVoices();
@@ -670,23 +733,44 @@ export default function App() {
           utterance.voice = preferredVoice;
         }
 
+        const initialMaxMs = Math.min(45000, Math.max(8000, text.length * 160));
+
+        utterance.onstart = () => {
+          if (speechGenerationRef.current !== gen) return;
+          armSafetyTimeout(initialMaxMs);
+        };
+
         utterance.onboundary = () => {
           if (speechGenerationRef.current !== gen) return;
           pulseKaiWaveform();
+          // Extend safety timeout while voice is actively advancing through words
+          armSafetyTimeout(10000);
         };
 
         utterance.onend = finishSpeech;
         utterance.onerror = finishSpeech;
 
+        // Chrome/Edge workaround: periodically nudge paused synthesis so long
+        // statements finish cleanly without dropping mid-sentence.
+        ttsKeepAliveRef.current = window.setInterval(() => {
+          if (speechGenerationRef.current !== gen) {
+            if (ttsKeepAliveRef.current !== null) {
+              window.clearInterval(ttsKeepAliveRef.current);
+              ttsKeepAliveRef.current = null;
+            }
+            return;
+          }
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+        }, 4000);
+
         window.speechSynthesis.speak(utterance);
 
-        // Safety timeout in case sandboxed browsers suppress onend
-        pulseTimeoutRef.current = window.setTimeout(
-          finishSpeech,
-          Math.min(12000, Math.max(2400, text.length * 75))
-        );
+        // Generous fallback timeout in case a sandboxed browser suppresses onend
+        armSafetyTimeout(initialMaxMs);
       } catch {
-        pulseTimeoutRef.current = window.setTimeout(finishSpeech, 2000);
+        pulseTimeoutRef.current = window.setTimeout(finishSpeech, 2500);
       }
     },
     [clearWaveformBars, pulseKaiWaveform, scheduleSilenceNudge, speechSupported]
@@ -1376,13 +1460,22 @@ export default function App() {
         window.clearTimeout(silenceNudgeTimerRef.current);
         silenceNudgeTimerRef.current = null;
       }
+      if (pauseSubmitTimerRef.current !== null) {
+        window.clearTimeout(pauseSubmitTimerRef.current);
+        pauseSubmitTimerRef.current = null;
+      }
 
       manualStopRef.current = false;
+      setIsAwaitingPauseSubmit(false);
       setMicNotice(null);
       setInterimTranscript('');
       interimTranscriptRef.current = '';
       setIsMuted(false);
-      stopSpeech();
+      // Only interrupt speech when the guest manually taps the mic (barge-in),
+      // never when the auto-listen loop fires cleanly after Kai's statement ended.
+      if (!fromAutoLoop) {
+        stopSpeech();
+      }
 
       if (useRecorderFallbackRef.current || !RecognitionCtor) {
         void startRecorderSession();
@@ -1394,19 +1487,53 @@ export default function App() {
       let submitted = false;
       let switchedToFallback = false;
 
+      const clearPauseTimer = () => {
+        if (pauseSubmitTimerRef.current !== null) {
+          window.clearTimeout(pauseSubmitTimerRef.current);
+          pauseSubmitTimerRef.current = null;
+        }
+        setIsAwaitingPauseSubmit(false);
+      };
+
       const submitTranscript = (text: string) => {
         const clean = text.trim();
         if (!clean || submitted) return;
         submitted = true;
+        clearPauseTimer();
         interimTranscriptRef.current = '';
         setInterimTranscript('');
         void sendCustomMessageRef.current?.(clean);
+      };
+
+      const schedulePauseSubmit = (recognition: SpeechRecognitionLike) => {
+        if (pauseSubmitTimerRef.current !== null) {
+          window.clearTimeout(pauseSubmitTimerRef.current);
+        }
+        setIsAwaitingPauseSubmit(true);
+        pauseSubmitTimerRef.current = window.setTimeout(() => {
+          pauseSubmitTimerRef.current = null;
+          setIsAwaitingPauseSubmit(false);
+          const fullText = (latestInterim || finalCaptured).trim();
+          if (!fullText || submitted) return;
+          stopMicMeter();
+          setIsListening(false);
+          recognitionRef.current = null;
+          try {
+            recognition.stop();
+          } catch {
+            // Ignore stop errors
+          }
+          submitTranscript(fullText);
+        }, pauseMsRef.current);
       };
 
       try {
         setIsRecorderMode(false);
         const recognition = new RecognitionCtor();
         recognition.lang = getLanguageOption(languageCodeRef.current).speechLang;
+        // Keep listening continuously across natural breaths; only send once
+        // the user pauses for pauseMsRef.current milliseconds.
+        recognition.continuous = true;
         recognition.interimResults = true;
         recognition.maxAlternatives = 1;
 
@@ -1421,14 +1548,12 @@ export default function App() {
         recognition.onresult = (event) => {
           const startIdx = event.resultIndex ?? 0;
           let interimChunk = '';
-          let newFinal = false;
 
           for (let i = startIdx; i < event.results.length; i++) {
             const res = event.results[i];
             const piece = res?.[0]?.transcript ?? '';
             if (res?.isFinal) {
               finalCaptured += `${piece} `;
-              newFinal = true;
             } else {
               interimChunk += piece;
             }
@@ -1438,24 +1563,14 @@ export default function App() {
           interimTranscriptRef.current = latestInterim;
           setInterimTranscript(latestInterim);
 
-          if (newFinal && finalCaptured.trim()) {
-            const toSend = finalCaptured.trim();
-            finalCaptured = '';
-            latestInterim = '';
-            stopMicMeter();
-            setIsListening(false);
-            recognitionRef.current = null;
-            try {
-              recognition.stop();
-            } catch {
-              // Ignore stop errors
-            }
-            submitTranscript(toSend);
+          if (latestInterim) {
+            schedulePauseSubmit(recognition);
           }
         };
 
         recognition.onerror = (ev) => {
           const errCode = ev?.error ?? '';
+          clearPauseTimer();
           stopMicMeter();
           setIsListening(false);
           recognitionRef.current = null;
@@ -1480,7 +1595,7 @@ export default function App() {
             useRecorderFallbackRef.current = true;
             setMicNotice({
               message:
-                'Browser speech service unavailable—switched to direct mic recording. Speak now!',
+                'Browser speech service unavailable—switched to direct mic recording. Speak now and pause to send!',
               tone: 'info',
             });
             void startRecorderSession();
@@ -1488,6 +1603,10 @@ export default function App() {
           }
 
           if (errCode === 'no-speech') {
+            if (latestInterim.trim()) {
+              submitTranscript(latestInterim);
+              return;
+            }
             setMicNotice({
               message:
                 micPeakRef.current < 4
@@ -1508,6 +1627,7 @@ export default function App() {
 
         recognition.onend = () => {
           if (switchedToFallback) return;
+          clearPauseTimer();
           stopMicMeter();
           setIsListening(false);
           recognitionRef.current = null;
@@ -1530,6 +1650,7 @@ export default function App() {
         recognitionRef.current = recognition;
         recognition.start();
       } catch {
+        clearPauseTimer();
         stopMicMeter();
         setIsListening(false);
         interimTranscriptRef.current = '';
@@ -1627,6 +1748,15 @@ export default function App() {
       } else if (!next) {
         stopOceanAmbience();
       }
+      return next;
+    });
+  }, []);
+
+  const handleCyclePauseMs = useCallback(() => {
+    setPauseMs((prev) => {
+      const idx = PAUSE_OPTIONS_MS.indexOf(prev as (typeof PAUSE_OPTIONS_MS)[number]);
+      const next = PAUSE_OPTIONS_MS[(idx + 1) % PAUSE_OPTIONS_MS.length];
+      pauseMsRef.current = next;
       return next;
     });
   }, []);
@@ -1847,6 +1977,8 @@ export default function App() {
             isThinking={isThinking}
             isAmbienceEnabled={isAmbienceEnabled}
             isHandsFree={isHandsFree}
+            pauseMs={pauseMs}
+            isAwaitingPauseSubmit={isAwaitingPauseSubmit}
             isAudioEnabled={isAudioEnabled}
             callSeconds={callSeconds}
             speechSupported={speechSupported}
@@ -1863,6 +1995,7 @@ export default function App() {
             onToggleMic={handleToggleMic}
             onToggleAmbience={handleToggleAmbience}
             onToggleHandsFree={handleToggleHandsFree}
+            onCyclePauseMs={handleCyclePauseMs}
             onInterruptSpeech={handleInterruptSpeech}
             onSelectPrompt={handleSelectPrompt}
             onSendCustomMessage={(text) => {
