@@ -1,14 +1,16 @@
 services:
   - type: web
     name: kaimana-voice-receptionist
-    env: node
+    runtime: node
     plan: free
-    buildCommand: npm install --no-audit --no-fund && npm run build
-    startCommand: NODE_ENV=production npm start
+    buildCommand: npm install --include=dev --no-audit --no-fund && npm run build
+    startCommand: npm start
     healthCheckPath: /api/pms/inventory
     envVars:
       - key: NODE_ENV
         value: production
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
       - key: GEMINI_API_KEY
         sync: false
       - key: TWILIO_ACCOUNT_SID
