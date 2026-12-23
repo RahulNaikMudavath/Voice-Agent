@@ -30,6 +30,7 @@ export interface SyncedBookingEntry {
 
 interface FrontDeskPanelProps {
   scenario: Scenario;
+  guestNameDisplay?: string;
   suiteStatus: string;
   statusPulseKey: number;
   sentiment: GuestSentiment;
@@ -88,6 +89,7 @@ const INVENTORY_LABELS: Record<InventoryCategory, string> = {
 
 export function FrontDeskPanel({
   scenario,
+  guestNameDisplay,
   suiteStatus,
   statusPulseKey,
   sentiment,
@@ -126,7 +128,7 @@ export function FrontDeskPanel({
               id="folio-guest-name"
               className="font-title text-title-lg text-light-on-surface truncate"
             >
-              {scenario.guestName}
+              {guestNameDisplay || scenario.guestName}
             </h2>
           </div>
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
