@@ -215,7 +215,7 @@ NODE_ENV=production npm start
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Runs `tsx server.ts` with integrated Vite dev middleware |
+| `npm run dev` | Runs `tsx watch` on `server.ts` + `.env` with instant Vite HMR for `src/` |
 | `npm run start` | Runs `node --import tsx server.ts` |
 | `npm run build` | Builds production bundle into `dist/` (and copies `src/assets/`) |
 | `npm run preview` | Previews the built frontend via Vite |

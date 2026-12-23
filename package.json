@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx watch --clear-screen=false --exclude \"src/**\" --exclude \"dist/**\" --exclude \"design/**\" --include .env server.ts",
     "start": "node --import tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
