@@ -32,6 +32,27 @@ export interface EscalationAlert {
   time: string;
 }
 
+export interface CallSummaryData {
+  durationLabel: string;
+  guestName: string;
+  scenarioTitle: string;
+  languageLabel: string;
+  sentiment: GuestSentiment;
+  turnCount: number;
+  folioTotal: number;
+  confirmedBookings: Array<{
+    title: string;
+    location: string;
+    time: string;
+    price?: number;
+  }>;
+  cancelledCount: number;
+  highlights: string[];
+  openFollowUp: string | null;
+  generatedAt: string;
+  aiSummary?: string;
+}
+
 export interface BookingCardData {
   id: string;
   title: string;

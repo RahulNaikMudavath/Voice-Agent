@@ -628,6 +628,72 @@ async function startServer() {
     }
   });
 
+  app.post('/api/kai/summarize', async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(503).json({ error: 'API key not configured.' });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        guestName?: string;
+        scenarioTitle?: string;
+        messages?: ChatMessage[];
+        bookings?: BookingSnapshot[];
+        actions?: string[];
+        escalationReason?: string | null;
+      };
+
+      const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
+      if (messages.length === 0) {
+        res.status(400).json({ error: 'No messages to summarize.' });
+        return;
+      }
+
+      const transcript = messages
+        .map((m) => `${m.sender === 'kai' ? 'Kai' : 'Guest'}: ${m.text}`)
+        .join('\n');
+
+      const bookingsText = Array.isArray(body.bookings) && body.bookings.length > 0
+        ? body.bookings
+            .map(
+              (b) =>
+                `${b.title} (${b.status}, ${b.time}${
+                  typeof b.price === 'number' ? `, $${b.price}` : ''
+                })`
+            )
+            .join('; ')
+        : 'None';
+
+      const prompt = `Summarize this Kaimana Beach Resort reception call in 2 crisp, warm, executive-ready English sentences for the front desk shift log. Mention key requests, confirmed/cancelled reservations, and any pending follow-up.
+
+Guest: ${body.guestName || 'Resort Guest'} (${body.scenarioTitle || 'Reception'})
+Bookings: ${bookingsText}
+Escalation: ${body.escalationReason || 'None'}
+Transcript:
+${transcript}`;
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const summary = interaction.output_text?.trim();
+      if (!summary) {
+        res.status(502).json({ error: 'Empty summary returned.' });
+        return;
+      }
+
+      res.json({ summary });
+    } catch (error: unknown) {
+      const msg = (error as { message?: string })?.message || 'Summary failed.';
+      console.error('[/api/kai/summarize] error:', msg);
+      res.status(500).json({ error: msg });
+    }
+  });
+
   if (isProduction) {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
